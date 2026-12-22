@@ -16,7 +16,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 |---|---|
 | M1 Discovery note | Done |
 | M2 TMS client: retries, rate limit, pagination, idempotent writes | Done |
-| M3 Conversation agent in four languages | Done. The LLM path is tested with a stand-in only, not yet with a real key |
+| M3 Conversation agent in four languages | Done, including honest answers to 19 common questions. The LLM path is tested with a stand-in only, not yet with a real key |
 | M4 Write-back and timeline | Done |
 | M5 Ops console | Done: live list, filters, chat view, takeover, metrics |
 | M6 Masking, no promises, STOP | Done |
@@ -72,6 +72,8 @@ TMS webhook + sweep → intake → engine → reply
                          policy ─┤  what happens next?   (plain code, no AI)
                     write queue ─┘  save, send, check    → TMS
 ```
+
+**It answers before it asks.** Questions about charges, safety, pickup, a broken payment link and more each have one approved answer in every language ([`topics.ts`](src/agent/topics.ts)). If only a person can answer, the customer is told so and the chat goes to the staff queue.
 
 **The LLM reads; code decides.** It returns structured data and never writes to customers or calls the TMS. Every sentence a customer can receive is in [`templates.ts`](src/agent/templates.ts), so it can't promise a refund. Without an LLM key, or if the call fails, rules take over.
 

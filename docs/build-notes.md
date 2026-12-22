@@ -15,8 +15,10 @@
 | The new typo repair changed "Tuesday" to "Thursday" | The held-out set | Correct words are never touched, and near-ties are left alone |
 | "Quit texting me" wasn't treated as STOP | A third set of new chats | Added, with tests for look-alikes |
 | The voice call was silent at first | Using it in a browser | Browsers load voices late, so the first sentence now waits for them |
+| "Will I be charged if I return it?" started a return, and "nobody came" got no apology | Reading whole conversations instead of only checking the TMS | 19 common questions have approved answers ([`topics.ts`](../src/agent/topics.ts)), and new tests check the replies themselves |
+| "Is this a scam?" was treated as abuse and closed the chat | Same reading | A question gets an answer; only plain abuse closes a chat |
 
-**How good is it on wording it has never seen?** With rules only, 75% on the first new set and 86% on the second, after fixes. The scores near 100% are on chats we have already worked on. The LLM is there to close that gap.
+**How good is it on wording it has never seen?** With rules only, 75% on the first new set and 86% on the second, after fixes. On 40 new ways of asking a question, it recognised 25 on the first run (63%), before we widened the rules. An unrecognised question is now admitted ("I don't have an answer to that") rather than guessed at. The scores near 100% are on chats we have already worked on. The LLM is there to close that gap.
 
 **Still wrong:** "I am out of station till Tuesday. Wednesday evening?" is read as Tuesday. It is in our held-out set, so we report it instead of tuning for it. The customer still sees the date before confirming.
 
