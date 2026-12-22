@@ -1,5 +1,7 @@
 # NDR Rescue
 
+[![Tests](https://github.com/sankalp567/ndr-rescue/actions/workflows/test.yml/badge.svg)](https://github.com/sankalp567/ndr-rescue/actions/workflows/test.yml)
+
 An agent that messages customers whose cash-on-delivery parcel couldn't be delivered, fixes the problem in English, Hinglish, Hindi or Tamil, and writes the result to Dellivery's TMS **exactly once**, even when the TMS loses its response.
 
 Built for India AI Open, Round 2 (Forward Deployed Engineer).
@@ -20,6 +22,8 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 | M6 Masking, no promises, STOP | Done |
 | G1 Eval harness and cost per rescue | Done. LLM cost reads ₹0 until a real key is used |
 | G2 Settings per brand | Done: tone, allowed actions, languages |
+| Bonus: voice call | Done as a browser call with a keypad menu, off by default. A real phone line needs a telephony account |
+| Bonus: pincode check, Hindi and Tamil script | Done |
 | Deployment | Setup file ready (`render.yaml`); **not deployed yet** |
 
 ## Run it
@@ -39,7 +43,8 @@ The ops console is at `/`. Customer chat is at `/c/<conversation id>`.
 2. **Open this chat, Why:** three sheets show what the customer said, what the agent understood, and what the TMS recorded.
 3. **Proof, Try it as a customer:** start a chat and write in any of the four languages.
 4. **Take over:** the agent goes silent. Type "10% off" and the console warns before sending.
-5. **Proof, Play sample customers:** then see Numbers, under Test chats.
+5. **Voice call:** in a test chat, press *Send the reminder*, then *Call the customer*, and open *Write as the customer*. It rings, speaks and takes key presses.
+6. **Proof, Play sample customers:** then see Numbers, under Test chats.
 
 ```bash
 npm test            # unit, failure and API tests
@@ -89,6 +94,13 @@ POST /api/eval/conversations/{id}/messages  {"text"}               → {"message
 
 - Replies wait for the TMS write to finish, for up to 50 seconds.
 - **Opt-out differs here on purpose.** For real customers, STOP blocks the phone number across all shipments. Sandbox NDRs all share one phone number, so in test chats STOP blocks only that shipment.
+
+## Voice call
+For a customer who ignores the one reminder. Their chat page rings, speaks in their language and offers a keypad menu. Every key goes through the same confirmation and write queue as a chat message.
+
+- **Off by default.** The client asked for one reminder, then staff. A brand can switch on one automatic call, or staff can start one.
+- **Private.** There is no speech recognition, only voices stored on the device are used, and it never says a name, phone number or address. If the device has no voice for the language, the text is on screen.
+- **One call per chat**, never after STOP. An unanswered or abandoned call goes to staff.
 
 ## Privacy
 - Names, phone numbers, pincodes, links and the address on file are masked before any LLM call or log.

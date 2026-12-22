@@ -11,6 +11,12 @@
 | Turning off "Book a delivery" for a brand had no effect | Using the console | The policy now checks it, with a test |
 | Two copies of the app during an update could both message a customer | Reviewing the code for deployment | Each NDR is claimed in the same transaction as its chat ([`engine.ts`](../src/engine.ts)) |
 | The webhook was built but never registered with the TMS | Same review | The app registers it at start-up |
+| Fresh, messier chats scored only 48 of 64 on their first run | Writing new tests to break the agent | General rules for typos, SMS spelling, self-correction, time ranges and "as soon as possible" ([`text.ts`](../src/agent/text.ts), [`rules.ts`](../src/agent/rules.ts)) |
+| The new typo repair changed "Tuesday" to "Thursday" | The held-out set | Correct words are never touched, and near-ties are left alone |
+| "Quit texting me" wasn't treated as STOP | A third set of new chats | Added, with tests for look-alikes |
+| The voice call was silent at first | Using it in a browser | Browsers load voices late, so the first sentence now waits for them |
+
+**How good is it on wording it has never seen?** With rules only, 75% on the first new set and 86% on the second, after fixes. The scores near 100% are on chats we have already worked on. The LLM is there to close that gap.
 
 **Still wrong:** "I am out of station till Tuesday. Wednesday evening?" is read as Tuesday. It is in our held-out set, so we report it instead of tuning for it. The customer still sees the date before confirming.
 
@@ -26,8 +32,9 @@
 
 ## How AI was used to build it
 The code, tests and documents were written with Claude Code, directed and approved step by step by the project owner. AI output was checked by:
-- 300 supplied chats and 111 harder ones, scored on the final TMS record rather than the wording
+- 300 supplied chats and 211 harder ones, scored on the final TMS record rather than the wording
 - tests that lose TMS responses, crash mid-write and send two "yes" messages at once
+- the full suite on GitHub for every push, on the built-in database and a real Postgres server
 - real runs on the TMS sandbox, and using each screen in a browser
 
 ## Code tour
@@ -36,4 +43,5 @@ The code, tests and documents were written with Claude Code, directed and approv
 3. [`agent/rules.ts`](../src/agent/rules.ts) and [`agent/llm.ts`](../src/agent/llm.ts): what did they mean?
 4. [`agent/policy.ts`](../src/agent/policy.ts): what happens next?
 5. [`tms/writes.ts`](../src/tms/writes.ts): save, send, retry, check.
-6. [`agent/templates.ts`](../src/agent/templates.ts): every sentence a customer can receive.
+6. [`call.ts`](../src/call.ts): the keypad call, using the same steps.
+7. [`agent/templates.ts`](../src/agent/templates.ts): every sentence a customer can receive.
