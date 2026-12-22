@@ -92,11 +92,39 @@ test('list filters, counts and metrics agree', async () => {
 });
 test('sample customers are played as test chats, not as customers', async () => {
   const live = (await api('GET', '/metrics')).body.total.contacted;
+  const before = (await api('GET', '/metrics?source=eval')).body.total.contacted;
   await api('POST', '/play', {});
   for (let i = 0; i < 200 && (await api('GET', '/play')).body.running; i++) await new Promise((r) => setTimeout(r, 25));
   expect((await api('GET', '/play')).body).toMatchObject({ total: 12, done: 12, failed: 0, running: false });
-  expect((await api('GET', '/metrics?source=eval')).body.total.contacted).toBe(12);
+  expect((await api('GET', '/metrics?source=eval')).body.total.contacted - before).toBe(12);
   expect((await api('GET', '/metrics')).body.total.contacted).toBe(live);
+});
+test('the reminder button sends one reminder, never two', async () => {
+  const c = await chat();
+  expect((await api('GET', `/conversations/${c.id}`)).body.can_remind).toBe(true);
+  expect((await api('POST', `/conversations/${c.id}/remind`)).code).toBe(200);
+  expect((await api('POST', `/conversations/${c.id}/remind`)).code).toBe(409);
+  expect(await c.messages()).toHaveLength(2);
+  expect((await api('GET', `/conversations/${c.id}`)).body.can_remind).toBe(false);
+});
+test('marking a chat as handled clears it from the queue', async () => {
+  const c = await chat();
+  await engine.receive(c.id, 'I want to talk to a human');
+  expect((await api('GET', `/conversations?view=needs&q=${c.awb}`)).body.rows).toHaveLength(1);
+  await api('POST', `/conversations/${c.id}/handled`);
+  expect((await api('GET', `/conversations?view=needs&q=${c.awb}`)).body.rows).toHaveLength(0);
+});
+test('failure lab: our queue books once, a simple retry books twice', async () => {
+  const ours = (await api('POST', '/lab', { fault: 'lost' })).body, naive = (await api('POST', '/lab', { fault: 'lost', naive: true })).body;
+  expect([ours.bookings, naive.bookings]).toEqual([1, 2]);
+  expect(new Set(ours.calls.map((c: any) => c.key)).size).toBe(1);
+  expect((await api('POST', '/lab', { fault: 'lost_twice' })).body.bookings).toBe(1);
+});
+test('a demo chat starts in the chosen language, and signing out ends the session', async () => {
+  const { id } = (await api('POST', '/demo', { reason: 'ADDRESS_ISSUE', language: 'ta' })).body;
+  expect((await api('GET', `/conversations/${id}`)).body).toMatchObject({ channel: 'eval', language: 'ta' });
+  const r = await app.inject({ method: 'POST', url: '/api/ops/logout', headers: { cookie }, payload: {} });
+  expect(String(r.headers['set-cookie'])).toContain('Max-Age=0');
 });
 test('brand settings change what the agent may do and how it sounds', async () => {
   await api('PUT', '/brands/Wakefit', { tone: 'formal', allowed: ['reattempt'], languages: ['en'] });

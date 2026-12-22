@@ -1,6 +1,7 @@
 /**
  * Plays a few conversations against the REAL TMS sandbox and checks the shipments there.
  * The first response to every write is thrown away after the sandbox has applied it, to prove recovery on the real system.
+ * Use a key that no running app is using: they would share its 30 calls a minute. ONLY=address runs just the matching checks.
  * Usage: TMS_KEYS=key1,key2 tsx scripts/live-check.ts   (or APP_URL=https://... to test a deployed app, without the thrown-away responses)
  */
 import { buildApp } from '../src/app.ts';
@@ -40,6 +41,7 @@ const checks: Check[] = [
   ['STOP', 'CUSTOMER_NOT_REACHABLE', 'en', ['STOP'], (s) => s.opted_out, ['CUSTOMER_OPTED_OUT']],
   ['Abuse', 'CUSTOMER_NOT_REACHABLE', 'en', ['You people are useless idiots, stop wasting my time'], (s) => s.status === 'NDR' && !s.opted_out, []],
 ];
+if (process.env.ONLY) checks.splice(0, checks.length, ...checks.filter(([name]) => name.toLowerCase().includes(process.env.ONLY!.toLowerCase())));
 const t0 = Date.now();
 let failed = 0;
 await Promise.all(checks.map(async ([name, reason_code, language, turns, ok, writes], i) => {

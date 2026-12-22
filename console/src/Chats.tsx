@@ -72,7 +72,7 @@ function Chat({ id, me, changed, setSource }: { id: string; me: Me; changed: () 
       </div>
       <div className={`panel ${tab === 'chat' ? 'hide-small' : ''}`} role="tabpanel" tabIndex={0}>
         {(tab === 'why' || tab === 'chat') && <Why c={c} />}
-        {tab === 'timeline' && <ol className="timeline">{c.timeline.map((e: any) => { const x = event(e); return <li key={e.id} className={x.tone}><time dateTime={e.at}>{clockSec(e.at)}</time><span>{x.text}</span></li>; })}</ol>}
+        {tab === 'timeline' && <ol className="timeline">{everything(c).map((x) => <li key={x.key} className={x.tone}><time dateTime={x.at}>{clockSec(x.at)}</time><span>{x.text}</span></li>)}</ol>}
         {tab === 'parcel' && <Parcel c={c} />}
       </div>
     </aside>
@@ -97,6 +97,12 @@ function Composer({ days, act, busy }: { days: string[]; act: (p: string, b?: un
   </div>;
 }
 
+/** Our events and every message, in one list by time. */
+function everything(c: any): { key: string; at: string; text: string; tone?: string }[] {
+  const from = { customer: 'Customer wrote', agent: 'Agent wrote', ops: 'Staff wrote' } as Record<string, string>;
+  const said = c.messages.map((m: any) => ({ key: `m${m.id}`, at: m.created_at, text: `${from[m.author]}: “${m.body.length > 90 ? `${m.body.slice(0, 90).trim()}…` : m.body}”` }));
+  return [...c.timeline.map((e: any) => ({ key: `e${e.id}`, at: e.at, ...event(e) })), ...said].sort((a, b) => a.at.localeCompare(b.at));
+}
 function Parcel({ c }: { c: any }) {
   const [phone, setPhone] = useState(false), s = c.shipment;
   const rows: [string, React.ReactNode][] = [

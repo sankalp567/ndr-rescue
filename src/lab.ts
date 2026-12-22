@@ -28,7 +28,7 @@ export async function runLab(db: Db, tenants: Tenants, tenantId: string, key: st
     note(did, res.ok ? 'Booking confirmed' : `Error ${res.status}`);
     return res;
   };
-  const client = new TmsClient(key, { limiter: real.limiter, fetch: lossy });
+  const client = new TmsClient(key, { baseUrl: real.baseUrl, limiter: real.limiter, fetch: lossy });
   const ndr = await real.createSandboxNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en', customer_name: 'Failure Lab' });
   const now = new Date(), date = validDays(now).find((d) => d > istDate(now))!;
   const run: LabRun = { awb: ndr.awb, calls, bookings: 0, timeline: [], chat: [] };

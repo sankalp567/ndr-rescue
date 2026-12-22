@@ -16,8 +16,15 @@ export function dayRef(d: any): string | null {
   return `the ${d.day}${d.month ? ` of month ${d.month}` : ''}`;
 }
 export const date = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-export const clock = (t: string) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-export const clockSec = (t: string) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Kolkata' });
+const IST = { timeZone: 'Asia/Kolkata' } as const;
+/** Chats can span days, so anything not from today carries its date. */
+const stamp = (t: string, seconds: boolean) => {
+  const d = new Date(t), day = (x: Date) => x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...IST });
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), ...IST });
+  return day(d) === day(new Date()) ? time : `${day(d)}, ${time}`;
+};
+export const clock = (t: string) => stamp(t, false);
+export const clockSec = (t: string) => stamp(t, true);
 export function ago(t: string) {
   const m = Math.floor((Date.now() - Date.parse(t)) / 60000);
   return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`;

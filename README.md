@@ -6,6 +6,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 
 - [Discovery note](docs/discovery.md): users, metrics, scope, risks
 - [Design](docs/superpowers/specs/2026-12-21-ndr-rescue-design.md): decisions and why
+- [Build notes](docs/build-notes.md): what broke, where AI was used, code tour
 - [Eval report](evals/results/latest.md): results and remaining failures
 
 ## Status

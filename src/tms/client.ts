@@ -74,9 +74,11 @@ const PATHS: Record<WriteAction, string> = { reattempt: 'reattempt', address: 'a
 
 export class TmsClient {
   readonly limiter: RateLimiter;
+  readonly baseUrl: string;
   /** How long to spend reading a shipment back when a write's fate is unknown. */
   readonly readBackMs: number;
   constructor(private key: string, private o: { baseUrl?: string; perMinute?: number; timeoutMs?: number; readBackMs?: number; fetch?: typeof fetch; limiter?: RateLimiter } = {}) {
+    this.baseUrl = o.baseUrl ?? config.tmsBaseUrl;
     this.readBackMs = o.readBackMs ?? 4000;
     this.limiter = o.limiter ?? new RateLimiter(o.perMinute ?? config.tmsPerMinute);
   }
@@ -84,7 +86,7 @@ export class TmsClient {
   /** One HTTP attempt. Never throws and never retries: callers decide what an unknown result means. */
   private async once(method: string, path: string, body?: unknown, idemKey?: string): Promise<Reply> {
     try {
-      const res = await (this.o.fetch ?? fetch)((this.o.baseUrl ?? config.tmsBaseUrl) + path, {
+      const res = await (this.o.fetch ?? fetch)(this.baseUrl + path, {
         method,
         headers: {
           authorization: `Bearer ${this.key}`,
