@@ -83,6 +83,8 @@ const pincodes = new Map<string, { at: number; answer: { valid: boolean; service
 export class TmsClient {
   readonly limiter: RateLimiter;
   readonly baseUrl: string;
+  /** For the demo: the TMS applies this shipment's next write, but we throw its answer away. */
+  readonly loseNext = new Set<string>();
   /** How long to spend reading a shipment back when a write's fate is unknown. */
   readonly readBackMs: number;
   constructor(private key: string, private o: { baseUrl?: string; perMinute?: number; timeoutMs?: number; readBackMs?: number; fetch?: typeof fetch; limiter?: RateLimiter } = {}) {
@@ -181,6 +183,7 @@ export class TmsClient {
     if (!(await this.limiter.take(PRIORITY.write, deadline))) return { kind: 'limited', retryAfterMs: 1000 };
     const r = await this.once('POST', `/v1/shipments/${encodeURIComponent(awb)}/${PATHS[action]}`, payload, idemKey);
     if (r.kind === 'limited') this.limiter.pause(r.retryAfterMs);
+    if (r.kind === 'ok' && this.loseNext.delete(awb)) return { kind: 'unknown', error: 'answer thrown away on purpose' };
     return r;
   }
 }

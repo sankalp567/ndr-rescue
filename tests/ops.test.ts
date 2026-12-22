@@ -120,6 +120,24 @@ test('failure lab: our queue books once, a simple retry books twice', async () =
   expect(new Set(ours.calls.map((c: any) => c.key)).size).toBe(1);
   expect((await api('POST', '/lab', { fault: 'lost_twice' })).body.bookings).toBe(1);
 });
+test('breaking the TMS during a demo still ends in one booking, and only works on test chats', async () => {
+  const { id } = (await api('POST', '/demo', { reason: 'CUSTOMER_NOT_REACHABLE', language: 'en' })).body;
+  await engine.receive(id, 'tomorrow evening');
+  expect((await api('POST', `/conversations/${id}/lose-next`, {})).code).toBe(200);
+  await engine.receive(id, 'yes');
+  const d = (await api('GET', `/conversations/${id}`)).body;
+  expect(d.decisions[0].writes[0]).toMatchObject({ status: 'done', attempts: 2 });
+  expect(tms.shipments.get(d.awb)!.timeline.filter((e) => e.event === 'REATTEMPT_SCHEDULED')).toHaveLength(1);
+  expect((await api('POST', `/conversations/${(await chat()).id}/lose-next`, {})).code).toBe(409);
+});
+test('customers who never replied are not mixed with those asking for a person', async () => {
+  const quiet = await chat('CUSTOMER_NOT_REACHABLE', 'Quiet'), loud = await chat('CUSTOMER_NOT_REACHABLE', 'Quiet');
+  await engine.handOff(quiet.id, 'no_reply');
+  await engine.receive(loud.id, 'I want to talk to a human');
+  const list = (await api('GET', '/conversations?brand=Quiet')).body;
+  expect(list.counts).toMatchObject({ needs: 1, silent: 1 });
+  expect(list.rows[0].id).toBe(loud.id);
+});
 test('a demo chat starts in the chosen language, and signing out ends the session', async () => {
   const { id } = (await api('POST', '/demo', { reason: 'ADDRESS_ISSUE', language: 'ta' })).body;
   expect((await api('GET', `/conversations/${id}`)).body).toMatchObject({ channel: 'eval', language: 'ta' });

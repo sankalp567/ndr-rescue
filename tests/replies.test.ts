@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { FOR_STAFF, ONLY_ASKING, TOPICS } from '../src/agent/topics.ts';
+import { newState } from '../src/agent/policy.ts';
+import { quickReplies } from '../src/agent/quick.ts';
 import { readRules } from '../src/agent/rules.ts';
 import { buildApp } from '../src/app.ts';
 import type { Db } from '../src/db.ts';
@@ -119,4 +121,19 @@ test('small replies are understood in context', async () => {
   expect((await talk('COD_NOT_READY', 'ta', ['பணம் இல்லை'])).replies[0]).not.toContain('புரியவில்லை');
   const where = await talk('CUSTOMER_NOT_REACHABLE', 'en', ['tomorrow evening', 'yes', 'where is my parcel now?']);
   expect(where.replies[2]).toMatch(/^Your delivery is booked/);
+});
+test('every quick-reply button is understood as what it says', () => {
+  const at = new Date('2026-12-21T10:00:00+05:30');
+  for (const lang of ['en', 'hinglish', 'hi', 'ta'] as const) {
+    const s = (x: object) => ({ ...newState('CUSTOMER_NOT_REACHABLE'), ...x });
+    const has = (text: string) => readRules(text).intents;
+    const [yes, change] = quickReplies(s({ pending: { kind: 'rto', reason: 'not_wanted' }, asked: true }), lang, at);
+    expect(has(yes!), yes).toContain('confirm'); expect(has(change!), change).toContain('deny'); expect(has(change!), change).not.toContain('confirm');
+    const [morning, evening, person] = quickReplies(s({ asking: 'when' }), lang, at);
+    expect([readRules(morning!).day, readRules(morning!).slot, readRules(evening!).slot]).toEqual([{ kind: 'offset', days: 1 }, 'morning', 'evening']);
+    expect(has(person!), person).toContain('human');
+    const [again, back] = quickReplies(s({ asking: 'choice' }), lang, at);
+    expect(has(again!), again).toContain('want'); expect(has(back!), back).toContain('cancel');
+    expect(has(quickReplies(s({ asking: 'payment' }), lang, at)[0]!)).toContain('prepaid');
+  }
 });

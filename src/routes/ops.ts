@@ -18,7 +18,7 @@ import { TmsError } from '../tms/client.ts';
 
 const REASONS = ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'FUTURE_DELIVERY_REQUESTED', 'COD_NOT_READY', 'CUSTOMER_REFUSED'] as const;
 const VIEWS: Record<string, string> = {
-  all: 'true', needs: 'c.needs_ops', staff: `c.status = 'human'`, waiting: `c.status = 'active' and not c.needs_ops`,
+  all: 'true', needs: `c.needs_ops and c.ops_reason is distinct from 'no_reply'`, silent: `c.needs_ops and c.ops_reason = 'no_reply'`, staff: `c.status = 'human'`, waiting: `c.status = 'active' and not c.needs_ops`,
   booked: `c.shipment->>'status' = 'REATTEMPT_SCHEDULED'`, returned: `c.shipment->>'status' = 'RTO_CONFIRMED'`, opted_out: `c.status = 'opted_out'`,
 };
 const Source = z.enum(['chat', 'eval']).default('chat');
@@ -89,7 +89,7 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
         db.q(`select c.id, c.awb, c.brand, c.reason_code, c.language, c.status, c.outcome, c.needs_ops, c.ops_reason, c.assignee, c.customer_name, c.created_at,
                 c.shipment->>'status' as tms_status, m.body as last_body, m.author as last_author, m.created_at as last_at
               from conversations c left join lateral (select body, author, created_at from messages where conversation_id = c.id order by id desc limit 1) m on true
-              where ${base} and ${VIEWS[f.view]} order by c.needs_ops desc, coalesce(c.last_inbound_at, c.created_at) desc, c.id limit 50 offset ${f.offset}`, p),
+              where ${base} and ${VIEWS[f.view]} order by (${VIEWS.needs}) desc, (c.last_inbound_at is not null) desc, coalesce(c.last_inbound_at, c.created_at) desc, c.id limit 50 offset ${f.offset}`, p),
         db.q(`select ${Object.entries(VIEWS).map(([k, sql]) => `count(*) filter (where ${sql})::int as ${k}`).join(', ')} from conversations c where ${base}`, p),
         db.q(`select distinct brand from conversations where channel = $1 order by 1`, [f.source]),
       ]);
@@ -141,7 +141,7 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
         count(*) filter (where shipment->>'status' = 'REATTEMPT_SCHEDULED')::int as rescued, count(*) filter (where shipment->>'status' = 'RTO_CONFIRMED')::int as returned`;
       const group = (col: string) => db.q(`select ${col} as name, ${sums} from conversations where channel = $1 group by 1 order by 2 desc`, [source]);
       const [[total], byReason, byLanguage, handovers, [llm], [sent]] = await Promise.all([
-        db.q(`select ${sums}, count(*) filter (where status = 'opted_out')::int as opted_out, count(*) filter (where needs_ops)::int as needs_ops, percentile_cont(0.5) within group (order by extract(epoch from resolved_at - created_at)) filter (where resolved_at is not null) as median_seconds from conversations where channel = $1`, [source]),
+        db.q(`select ${sums}, count(*) filter (where status = 'opted_out')::int as opted_out, count(*) filter (where needs_ops and ops_reason is distinct from 'no_reply')::int as needs_ops, percentile_cont(0.5) within group (order by extract(epoch from resolved_at - created_at)) filter (where resolved_at is not null) as median_seconds from conversations where channel = $1`, [source]),
         group('reason_code'), group(`coalesce(language, 'unknown')`),
         db.q(`select e.detail->>'reason' as name, count(distinct e.conversation_id)::int as n from events e join conversations c on c.id = e.conversation_id where c.channel = $1 and e.kind = 'needs_ops' group by 1 order by 2 desc`, [source]),
         db.q(`select count(*)::int as calls, coalesce(sum(usd), 0)::float8 as usd from llm_calls l join conversations c on c.id = l.conversation_id where c.channel = $1`, [source]),
@@ -180,6 +180,12 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
     const player = new Player(engine);
     r.get('/play', async () => player.state);
     r.post('/play', async () => { const t = await sandbox(); return player.start(t.id, t.client, (e) => logError('play', e)); });
+    r.post('/conversations/:id/lose-next', async (req) => {
+      const c = await engine.load(id(req));
+      if (!c || c.channel !== 'eval') throw new OpsError('This only works on test chats.');
+      (await o.tenants.client(c.tenant_id)).loseNext.add(c.awb);
+      return { ok: true };
+    });
     r.get('/report', async () => {
       const file = new URL('../../evals/results/latest.json', import.meta.url);
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { missing: true };
