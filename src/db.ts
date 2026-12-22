@@ -49,6 +49,7 @@ create table if not exists llm_calls (
 create table if not exists opt_outs (
   scope text primary key, conversation_id text, at timestamptz not null default now());
 alter table conversations add column if not exists assignee text;
+alter table ndrs add column if not exists contacted boolean not null default false;
 alter table llm_calls add column if not exists message_id bigint;
 create table if not exists brand_configs (
   brand text primary key, tone text not null default 'friendly', allowed jsonb not null default '["reattempt","address","prepaid","rto"]',
@@ -65,7 +66,7 @@ type Opened = Db & { exec(sql: string): Promise<void> };
 
 function openPg(url: string): Opened {
   pg.types.setTypeParser(20, Number); // bigint ids fit in a JS number here
-  const pool = new pg.Pool({ connectionString: url, max: 10 });
+  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX) || 10 });
   pool.on('error', (e) => console.error('postgres pool error', e.message));
   return {
     q: async (sql, params = []) => (await pool.query(sql, params)).rows as any[],

@@ -1,0 +1,40 @@
+# Render Blueprint: creates the app and its database together.
+# Render asks for the values marked "sync: false" when you create it. They are never stored in this repo.
+services:
+  - type: web
+    name: ndr-rescue
+    runtime: node
+    region: singapore # closest to India
+    plan: 0.5c-512mb # paid on purpose: free services sleep, which breaks reminders and slows the first test call
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node --import tsx src/server.ts
+    healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 60 # lets a reply that is waiting for the TMS finish
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ndr-rescue-db
+          property: connectionString
+      - key: APP_SECRET
+        generateValue: true
+      - key: TMS_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPS_PASSWORD
+        sync: false
+      - key: INTAKE_ENABLED
+        value: "true"
+      - key: EVAL_HOOKS_ENABLED
+        value: "true"
+      - key: LLM_DAILY_USD_CAP
+        value: "2"
+
+databases:
+  - name: ndr-rescue-db
+    region: singapore
+    plan: 0.1c-256mb
+    diskSizeGB: 1
+    ipAllowList: [] # only our own app can connect

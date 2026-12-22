@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { type Db, openDb } from '../src/db.ts';
+import type { Db } from '../src/db.ts';
+import { testDb } from './db.ts';
 import { Engine } from '../src/engine.ts';
 import { Intake } from '../src/intake.ts';
 import { runJobs } from '../src/jobs.ts';
@@ -16,7 +17,7 @@ let llmAnswer: Reading | null = null;
 const llm: LlmReader = { read: async (m) => { seenByLlm.push(m); return llmAnswer; } };
 
 beforeAll(async () => {
-  [db, tms] = await Promise.all([openDb(), startFakeTms()]);
+  [db, tms] = await Promise.all([testDb(), startFakeTms()]);
   tenants = new Tenants(db, (key) => new TmsClient(key, { baseUrl: tms.url, perMinute: 10_000, timeoutMs: 400, readBackMs: 400 }));
   engine = new Engine(db, tenants, llm);
   app = buildApp({ db, engine, tenants, evalHooks: true });
@@ -113,6 +114,17 @@ test('one reminder, then ops; a real phone opt-out covers every shipment', async
   await engine.receive(c!.id, 'STOP');
   const other = tms.addNdr({ reason_code: 'ADDRESS_ISSUE', phone: '9000000002' });
   expect((await engine.start({ tenantId, ndr: other as any, channel: 'chat' })).messages).toEqual([]);
+});
+test('two copies of the app receiving the same NDR contact the customer once', async () => {
+  const { id, client } = await tenants.register('key-1', 'eval');
+  const other = new Engine(db, tenants), ndr = tms.addNdr({ reason_code: 'ADDRESS_ISSUE', phone: '9000000004' }) as any;
+  await Promise.all([engine, other, engine, other].map((e) => new Intake(db, e, id, client).accept(ndr, 'sweep')));
+  expect(await db.q(`select 1 from conversations where awb = $1`, [ndr.awb])).toHaveLength(1);
+});
+test('the webhook address is registered, even if the TMS fails at first', async () => {
+  tms.faults.fail = 2;
+  await (await tenants.register('key-1', 'eval')).client.registerWebhook('https://app.example/webhooks/tms');
+  expect(tms.webhooks).toEqual(['https://app.example/webhooks/tms']);
 });
 test('the sweep finds an NDR whose webhook never came', async () => {
   const { id, client } = await tenants.register('key-1', 'eval');

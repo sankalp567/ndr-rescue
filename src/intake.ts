@@ -1,5 +1,5 @@
 import type { Db } from './db.ts';
-import type { Engine } from './engine.ts';
+import { AlreadyContacted, type Engine } from './engine.ts';
 import { logEvent } from './events.ts';
 import { type Ndr, PRIORITY, type TmsClient } from './tms/client.ts';
 
@@ -17,8 +17,13 @@ export class Intake {
     const [talked] = fresh ? [] : await this.db.q(`select 1 from conversations where tenant_id = $1 and ndr_id = $2`, [this.tenantId, ndr.ndr_id]);
     if (talked) return false;
     if (fresh) await logEvent(this.db, { tenantId: this.tenantId, awb: ndr.awb, kind: 'ndr_received', detail: { via, reason: ndr.reason_code, attempted_at: ndr.attempted_at } });
-    await this.engine.start({ tenantId: this.tenantId, ndr, channel: 'chat' });
-    return true;
+    try {
+      await this.engine.start({ tenantId: this.tenantId, ndr, channel: 'chat', once: true });
+      return true;
+    } catch (e) {
+      if (e instanceof AlreadyContacted) return false; // another copy of the app got there first
+      throw e;
+    }
   }
   async sweep(): Promise<{ seen: number; added: number } | null> {
     if (this.sweeping) return null;

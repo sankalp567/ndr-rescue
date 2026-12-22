@@ -27,6 +27,7 @@ function every(ms: number, name: string, fn: () => Promise<unknown>) {
 }
 let stopping = false;
 every(5_000, 'jobs', () => runJobs(db, engine));
+if (intake && config.publicUrl) tenants.register(config.tmsApiKey, 'main').then((t) => t.client.registerWebhook(`${config.publicUrl}/webhooks/tms`)).then(() => console.log('webhook registered'), (e) => logError('webhook registration', e)); // the sweep still finds everything without it
 if (intake) every(config.sweepMinutes * 60_000, 'sweep', () => intake!.sweep());
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, async () => {

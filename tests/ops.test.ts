@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { type Db, openDb } from '../src/db.ts';
+import type { Db } from '../src/db.ts';
+import { testDb } from './db.ts';
 import { Engine } from '../src/engine.ts';
 import { Tenants } from '../src/tenants.ts';
 import { type FakeTms, startFakeTms } from '../src/testing/fake-tms.ts';
@@ -9,7 +10,7 @@ import { TmsClient } from '../src/tms/client.ts';
 
 let db: Db, tms: FakeTms, engine: Engine, app: ReturnType<typeof buildApp>, tenantId: string, cookie = '', phone = 9100000000;
 beforeAll(async () => {
-  [db, tms] = await Promise.all([openDb(), startFakeTms()]);
+  [db, tms] = await Promise.all([testDb(), startFakeTms()]);
   const tenants = new Tenants(db, (k) => new TmsClient(k, { baseUrl: tms.url, perMinute: 10_000, timeoutMs: 400, readBackMs: 400 }));
   engine = new Engine(db, tenants);
   tenantId = (await tenants.register('k', 'main')).id;

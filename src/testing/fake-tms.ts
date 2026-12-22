@@ -36,6 +36,7 @@ export async function startFakeTms(opts: { now?: () => Date; port?: number } = {
   const ndrs: any[] = [];
   const replays = new Map<string, unknown>();
   const calls: { method: string; path: string; key?: string }[] = [];
+  const webhooks: string[] = [];
   const app = Fastify();
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_r, body, done) => done(null, body ? JSON.parse(body as string) : {}));
 
@@ -110,7 +111,7 @@ export async function startFakeTms(opts: { now?: () => Date; port?: number } = {
     return { data: rows.slice((p - 1) * size, p * size), page: p, per_page: size, total: rows.length, next_page: p * size < rows.length ? p + 1 : null };
   });
   app.post('/v1/sandbox/ndr', async (req, reply) => reply.code(201).send(addNdr(req.body as any)));
-  app.post('/v1/webhooks', async (req) => req.body);
+  app.post('/v1/webhooks', async (req) => { webhooks.push((req.body as any).url); return req.body; });
 
   function addNdr(o: { reason_code: string; language?: string | null; customer_name?: string; brand?: string; city?: string; phone?: string; line1?: string; pincode?: string }) {
     const id = randomUUID().slice(0, 8).toUpperCase();
@@ -127,6 +128,6 @@ export async function startFakeTms(opts: { now?: () => Date; port?: number } = {
   }
 
   const url = await app.listen({ port: opts.port ?? 0, host: '127.0.0.1' });
-  return { url, faults, shipments, ndrs, calls, addNdr, resetFaults: () => Object.assign(faults, noFaults()), close: () => app.close() };
+  return { url, webhooks, faults, shipments, ndrs, calls, addNdr, resetFaults: () => Object.assign(faults, noFaults()), close: () => app.close() };
 }
 export type FakeTms = Awaited<ReturnType<typeof startFakeTms>>;

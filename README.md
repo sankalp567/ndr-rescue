@@ -19,7 +19,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 | M6 Masking, no promises, STOP | Done |
 | G1 Eval harness and cost per rescue | Done. LLM cost reads ₹0 until a real key is used |
 | G2 Settings per brand | Done: tone, allowed actions, languages |
-| Deployment | **Not done yet** |
+| Deployment | Setup file ready (`render.yaml`); **not deployed yet** |
 
 ## Run it
 Needs Node 22 or later. No database to install: without `DATABASE_URL` it uses a built-in Postgres (PGlite) in `.data/`.
@@ -45,6 +45,18 @@ npm test            # unit, failure and API tests
 npm run eval        # 300 samples and our harder set, against a TMS that fails at random
 TMS_KEYS=<sandbox key> npx tsx scripts/live-check.ts   # against the real sandbox
 ```
+
+## Deploy to Render
+[`render.yaml`](render.yaml) creates the app and its Postgres database together, in Singapore.
+
+1. Open [render.com/deploy](https://render.com/deploy?repo=https://github.com/sankalp567/ndr-rescue) and sign in.
+2. Enter three values when asked:
+   - `TMS_API_KEY`: from `POST /v1/sandbox/tenants`
+   - `ANTHROPIC_API_KEY`: from the Claude Console
+   - `OPS_PASSWORD`: a long password of your choice for the console
+3. Create it, then check that `/healthz` answers `{"ok":true,"llm":true}`.
+
+At start-up the app creates its tables, registers its webhook with the TMS and contacts every open NDR. Both plans are paid, because free services sleep and that breaks reminders.
 
 ## How it works
 ```

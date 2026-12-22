@@ -13,7 +13,8 @@ export const config = {
   tmsApiKey: env.TMS_API_KEY ?? '',
   /** Used to encrypt TMS keys at rest. */
   appSecret: env.APP_SECRET ?? '',
-  publicUrl: env.PUBLIC_URL ?? '',
+  /** Where the TMS can reach us. Render sets RENDER_EXTERNAL_URL itself. */
+  publicUrl: (env.PUBLIC_URL ?? env.RENDER_EXTERNAL_URL ?? '').replace(/\/$/, ''),
   evalHooks: env.EVAL_HOOKS_ENABLED === 'true',
   intakeEnabled: env.INTAKE_ENABLED === 'true',
   llmModel: env.LLM_MODEL ?? 'claude-haiku-5-5',

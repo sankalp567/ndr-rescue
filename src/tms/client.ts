@@ -150,6 +150,17 @@ export class TmsClient {
     }
     throw new TmsError('UNAVAILABLE', 'could not create a sandbox NDR');
   }
+  /** Tells the TMS where to send new NDRs. Safe to repeat. */
+  async registerWebhook(url: string): Promise<void> {
+    for (let n = 0; n < 6; n++) {
+      await this.limiter.take(PRIORITY.background);
+      const r = await this.once('POST', '/v1/webhooks', { url });
+      if (r.kind === 'ok') return;
+      if (r.kind === 'rejected') throw new TmsError(r.code, r.message);
+      await sleep(r.kind === 'limited' ? r.retryAfterMs : backoff(n));
+    }
+    throw new TmsError('UNAVAILABLE', 'could not register the webhook');
+  }
   /** One attempt at a write. The queue in writes.ts owns retries, always with the same key. */
   async write(awb: string, action: WriteAction, payload: unknown, idemKey: string, deadline: number): Promise<Reply> {
     if (!(await this.limiter.take(PRIORITY.write, deadline))) return { kind: 'limited', retryAfterMs: 1000 };

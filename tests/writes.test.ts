@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
-import { type Db, openDb } from '../src/db.ts';
+import type { Db } from '../src/db.ts';
+import { testDb } from './db.ts';
 import { type FakeTms, startFakeTms } from '../src/testing/fake-tms.ts';
 import { RateLimiter, TmsClient } from '../src/tms/client.ts';
 import { DecisionPending, dueDecisions, openDecision, type PlannedWrite, runDecision } from '../src/tms/writes.ts';
@@ -7,7 +8,7 @@ import { validDays } from '../src/time.ts';
 
 let db: Db, tms: FakeTms, client: TmsClient, n = 0;
 beforeAll(async () => {
-  [db, tms] = await Promise.all([openDb(), startFakeTms()]);
+  [db, tms] = await Promise.all([testDb(), startFakeTms()]);
   await db.q(`insert into tenants (id, key_cipher, kind) values ('t','x','test')`);
 });
 afterAll(async () => { await tms.close(); await db.close(); });

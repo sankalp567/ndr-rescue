@@ -26,6 +26,8 @@ const OUTCOME: Record<string, string> = { address: 'address_update', prepaid: 'p
 
 /** An ops action that can't be done, with a sentence the console can show. */
 export class OpsError extends Error {}
+/** Another copy of the app has already messaged this customer about this NDR. */
+export class AlreadyContacted extends Error {}
 
 export class Engine {
   private busy = new Map<string, Promise<unknown>>();
@@ -70,7 +72,7 @@ export class Engine {
   }
 
   /** Opens a conversation for a failed delivery. Returns no messages if the customer has opted out. */
-  async start(o: { tenantId: string; ndr: Ndr; channel: Channel; shipment?: Shipment }): Promise<{ id: string; messages: string[] }> {
+  async start(o: { tenantId: string; ndr: Ndr; channel: Channel; shipment?: Shipment; once?: boolean }): Promise<{ id: string; messages: string[] }> {
     const { ndr } = o;
     const pref = LANGS.find((l) => l === ndr.customer?.preferred_language) ?? null;
     const brand = await this.brand(ndr.brand);
@@ -91,6 +93,8 @@ export class Engine {
     const text = both.map((l) => this.render({ ...c, language: l }, lines)).join('\n\n');
 
     await this.db.tx(async (t) => {
+      // Claimed in the same transaction as the chat, so two copies of the app during a deploy can't both message, and a crash can't skip anyone.
+      if (o.once && !(await t.q(`update ndrs set contacted = true where tenant_id = $1 and ndr_id = $2 and not contacted returning id`, [o.tenantId, ndr.ndr_id])).length) throw new AlreadyContacted();
       await t.q(`insert into conversations (id, tenant_id, ndr_id, awb, channel, brand, reason_code, language, status, state, shipment, phone, customer_name) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [c.id, c.tenant_id, c.ndr_id, c.awb, c.channel, c.brand, c.reason_code, c.language, c.status, JSON.stringify(c.state), JSON.stringify(c.shipment), c.phone, c.customer_name]);
       if (!silent) await this.send(t, c, text);
