@@ -72,6 +72,8 @@ export class Engine {
     await t.q(`update conversations set last_outbound_at = now() where id = $1`, [c.id]);
   }
 
+  hasTalked = async (tenantId: string, awb: string) => (await this.db.q(`select 1 from conversations where tenant_id = $1 and awb = $2 limit 1`, [tenantId, awb])).length > 0;
+
   /** Opens a conversation for a failed delivery. Returns no messages if the customer has opted out. */
   async start(o: { tenantId: string; ndr: Ndr; channel: Channel; shipment?: Shipment; once?: boolean }): Promise<{ id: string; messages: string[] }> {
     const { ndr } = o;
@@ -108,7 +110,7 @@ export class Engine {
 
   private async read(c: Conversation, text: string, messageId: number): Promise<Reading> {
     const expecting = expectingAddress(c.state);
-    const rules = readRules(text, { expectingAddress: expecting });
+    const rules = readRules(text, { expectingAddress: expectingAddress(c.state, 'typed') });
     if (!this.llm || rules.intents.has('opt_out')) return rules;
     // A bare yes or no to a pending question needs no LLM.
     if (c.state.pending && rules.intents.size === 1 && (rules.intents.has('confirm') || rules.intents.has('deny')) && text.trim().split(/\s+/).length <= 4) return rules;
@@ -129,6 +131,7 @@ export class Engine {
   }
   /** `given` is a keypad answer, whose meaning is already known. */
   private async handle(id: string, text: string, opts: { waitMs?: number; given?: Reading }): Promise<string[]> {
+      text = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ''); // Postgres can't store some of these
       const deadline = Date.now() + (opts.waitMs ?? 20_000);
       const c = await this.load(id);
       if (!c) throw new Error('conversation not found');

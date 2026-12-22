@@ -4,7 +4,7 @@ import { detectLang, fixTypos, normalise, words } from './text.ts';
 import { findTopic, ONLY_ASKING } from './topics.ts';
 import { hasAddress, type Intent, type Reading } from './types.ts';
 
-export interface ReadContext { expectingAddress?: boolean }
+export interface ReadContext { expectingAddress?: boolean | 'landmark' }
 
 const NEG = words('not', "n't", "don'?t", "can'?t", "won'?t", 'cannot', 'never', 'nahi+n?', 'nai', 'mat', 'नहीं', 'मत', 'ना', 'வேண்டாம்', 'இல்லை', 'முடியாது', 'இருக்க மாட்டேன்', 'vendaa?m', 'illa+i?');
 const PAST = words('tha', 'thi', 'gaya', 'aaya', 'was', 'were', 'had', 'came', 'tried', 'था', 'थी', 'थे', 'गया', 'आया', 'இருந்தேன்', 'வந்தார்');

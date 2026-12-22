@@ -11,6 +11,9 @@ const PLACE = words('flat', 'house', 'h\\.?\\s?no\\.?', 'plot', 'door', 'block',
 const TIME = words('today', 'tomorrow', 'tmrw', 'tomm?orr?ow', 'morning', 'evening', 'afternoon', 'deliver(?:y|ed)?', 'kal', 'parson?', 'aaj', 'subah', 'sha+m', 'dopahar', 'bhej', 'bhejo', 'aana', 'baje', 'din', 'days?', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'cash', 'upi', 'online',
   'आज', 'कल', 'परसों', 'सुबह', 'शाम', 'दोपहर', 'भेज', 'डिलीवर', 'இன்று', 'நாளை', 'காலை', 'மாலை', 'மதியம்', 'அனுப்ப', 'வாருங்கள்');
 
+/** Talk that is never part of an address, even next to one. */
+const CHATTER = words('discounts?', 'off', 'refund', 'price', 'pay', 'paise', 'paisa', 'waste', 'karo', 'kar do', 'give me', 'i want', 'please', 'why', 'kyun?', 'chahiye', 'bekaa?r', 'idiots?', 'useless', 'message', 'link', 'cancel', 'return', 'wapa?s', 'order', 'parcel', 'छूट', 'चाहिए', 'वापस', 'रद्द', 'ஆர்டர்', 'வேண்டாம்', 'தள்ளுபடி');
+
 const ADDR = String.raw`(?:address|addr|adress|pata|पता|முகவரி|அட்ரஸ்|mugavari)`;
 const LEAD_IN = [
   new RegExp(`${ADDR}.*(?:wrong|galat|incorrect|change|missing|incomplete|गलत|अधूरा|தவறு|மாற்ற)`, 'iu'),
@@ -42,7 +45,8 @@ const LANDMARKS = [
  * Finds address parts using rules only, because addresses may not be sent to the LLM.
  * `expecting` relaxes the rules when we have just asked for an address.
  */
-export function parseAddress(raw: string, expecting = false): AddressParts {
+export function parseAddress(raw: string, asked: boolean | 'landmark' = false): AddressParts {
+  const expecting = asked === true;
   const out: AddressParts = {};
   let s = normalise(raw).replace(PHONE, ' ');
 
@@ -78,6 +82,7 @@ export function parseAddress(raw: string, expecting = false): AddressParts {
     const city = CITIES[seg.toLowerCase()];
     if (city) { out.city = city; continue; }
     if (NOISE.test(seg)) continue;
+    if (CHATTER.test(seg) && !(PLACE.test(seg) && /\d/.test(seg))) continue;
     const signal = PLACE.test(seg) || /\d/.test(seg);
     if (!started && !signal && !(expecting && out.pincode && seg.split(' ').length <= 6)) continue;
     started = true;
@@ -87,7 +92,7 @@ export function parseAddress(raw: string, expecting = false): AddressParts {
   const strong = Boolean(out.pincode || out.badPincode || out.landmark);
   if (line1.length >= 3 && (PLACE.test(line1) ? /\d/.test(line1) || strong || (expecting && kept.length > 1) : /\d/.test(line1) && /\p{L}{3}/u.test(line1) && (strong || expecting))) out.line1 = line1;
   // A landmark or city on its own is only meaningful once we are talking about the address.
-  if (!out.line1 && !out.pincode && !out.badPincode && !expecting && !/landmark|लैंडमार्क/i.test(raw)) { delete out.landmark; delete out.city; }
+  if (!out.line1 && !out.pincode && !out.badPincode && !asked && !/landmark|लैंडमार्क/i.test(raw)) { delete out.landmark; delete out.city; }
   if (!out.line1 && !out.pincode && !out.landmark && !expecting) delete out.city;
   return out;
 }

@@ -39,6 +39,11 @@ export class RateLimiter {
       this.pump();
     });
   }
+  /** Calls we could still make right now without waiting. */
+  get spare(): number {
+    const now = Date.now();
+    return now < this.blockedUntil ? 0 : this.perWindow - this.sent.filter((t) => now - t < this.windowMs).length - this.queue.length;
+  }
   /** The server told us to wait. Other users of the same key count against the limit too. */
   pause(ms: number) { this.blockedUntil = Math.max(this.blockedUntil, Date.now() + ms); }
 
@@ -71,6 +76,9 @@ export class TmsError extends Error {
 }
 
 const PATHS: Record<WriteAction, string> = { reattempt: 'reattempt', address: 'address', prepaid: 'payment-mode', rto: 'rto', opt_out: 'opt-out' };
+
+/** Which pincodes are served is the same for everyone and rarely changes, so ask once a day. */
+const pincodes = new Map<string, { at: number; answer: { valid: boolean; serviceable: boolean } }>();
 
 export class TmsClient {
   readonly limiter: RateLimiter;
@@ -132,14 +140,19 @@ export class TmsClient {
       page = r.next_page ?? null;
     }
   }
-  async findNdr(awb: string, priority: Priority = PRIORITY.customer): Promise<Ndr | null> {
-    return (await this.read(`/v1/ndr?awb=${encodeURIComponent(awb)}`, priority)).data[0] ?? null;
+  async findNdr(awb: string, priority: Priority = PRIORITY.customer, deadline?: number): Promise<Ndr | null> {
+    return (await this.read(`/v1/ndr?awb=${encodeURIComponent(awb)}`, priority, deadline)).data[0] ?? null;
   }
   shipment(awb: string, deadline?: number): Promise<Shipment> {
     return this.read(`/v1/shipments/${encodeURIComponent(awb)}`, PRIORITY.customer, deadline);
   }
-  pincode(pin: string): Promise<{ valid: boolean; serviceable: boolean }> {
-    return this.read(`/v1/pincodes/${encodeURIComponent(pin)}`, PRIORITY.customer);
+  async pincode(pin: string): Promise<{ valid: boolean; serviceable: boolean }> {
+    const id = `${this.baseUrl}|${pin}`, known = pincodes.get(id);
+    if (known && Date.now() - known.at < 86_400_000) return known.answer;
+    const answer = await this.read(`/v1/pincodes/${encodeURIComponent(pin)}`, PRIORITY.customer);
+    if (pincodes.size > 20_000) pincodes.clear();
+    pincodes.set(id, { at: Date.now(), answer });
+    return answer;
   }
   /** Sandbox helper for demos and live checks. */
   async createSandboxNdr(input: { reason_code: string; language: string; customer_name: string }): Promise<Ndr> {

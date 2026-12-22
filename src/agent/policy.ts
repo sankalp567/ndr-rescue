@@ -1,4 +1,4 @@
-import { dayProblem, resolveDay, type Slot, slotProblem, validDays } from '../time.ts';
+import { dayProblem, istDate, resolveDay, type Slot, slotProblem, validDays } from '../time.ts';
 import type { Address, Shipment } from '../tms/client.ts';
 import type { PlannedWrite } from '../tms/writes.ts';
 import { cityForPincode } from './address.ts';
@@ -26,7 +26,18 @@ export const newState = (reason: string): State => ({
   pending: null, draft: {}, offTopic: 0, unclear: 0, changes: 0,
   asking: reason === 'ADDRESS_ISSUE' ? 'address' : reason === 'COD_NOT_READY' ? 'payment' : reason === 'CUSTOMER_REFUSED' ? 'choice' : 'when',
 });
-export const expectingAddress = (s: State) => ['address', 'line1', 'pincode'].includes(s.asking ?? '') || Boolean(s.pending?.kind === 'change' && s.pending.address);
+const askedForAddress = (s: State) => ['address', 'line1', 'pincode'].includes(s.asking ?? '');
+/**
+ * Might the next message hold an address? For privacy we assume so whenever one is under discussion. For reading it ("typed"),
+ * loose text only counts right after we asked; while an address waits for a yes, only a landmark or a proper address does.
+ */
+export function expectingAddress(s: State): boolean;
+export function expectingAddress(s: State, use: 'typed'): boolean | 'landmark';
+export function expectingAddress(s: State, use?: 'typed'): boolean | 'landmark' {
+  if (askedForAddress(s)) return true;
+  const waiting = Boolean(s.pending?.kind === 'change' && s.pending.address);
+  return waiting && use ? 'landmark' : waiting;
+}
 
 export interface Ctx {
   now: Date; reason: string; shipment: Shipment;
@@ -179,6 +190,8 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
     if (problem) {
       say.push({ key: problem === 'sunday' ? 'day_sunday' : problem === 'too_far' ? 'day_too_far' : 'day_past' });
       s.draft = { ...s.draft, date: undefined, slot };
+      const instead = problem !== 'too_far' && slot ? nearest(date!, slot) : null;
+      if (instead) { merge({ reattempt: { date: instead, slot: slot! } }); return confirm(); }
       if (p) { const { reattempt: _, ...rest } = s.pending as any; s.pending = rest.address || rest.prepaid ? rest : null; }
       if (s.pending) return confirm();
       return ask();
@@ -219,6 +232,12 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
   if (say.length || has('greeting')) return s.pending ? confirm() : ask();
   if (has('thanks') && (booked || returned)) { say.push({ key: 'welcome' }); return step(); }
   if (booked || returned) if (has('confirm', 'want', 'deny')) return note();
+  // "Yes" to an open question, twice: stop asking and suggest something they can simply agree to.
+  if (has('confirm') && s.asking === 'when' && s.listed && !topic && !s.pending) {
+    const slot = s.draft.slot ?? 'morning', days = validDays(c.now).filter((d) => !slotProblem(d, slot, c.now));
+    const date = s.draft.date && !slotProblem(s.draft.date, slot, c.now) ? s.draft.date : days.find((d) => d > istDate(c.now)) ?? days[0];
+    if (date) { s.unclear = 0; merge({ reattempt: { date, slot } }); return confirm(); }
+  }
   if (has('want', 'confirm', 'reschedule', 'no_landmark') && !onlyAsked()) { s.unclear = 0; return ask(true); }
   if (has('deny') && !topic && s.asking === 'choice') { s.pending = { kind: 'rto', reason: 'not_wanted' }; return confirm(); }
 
@@ -243,6 +262,11 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
     if (has('prepaid') && !p.prepaid) return true;
     if (r.day && resolveDay(r.day, c.now) !== p.reattempt?.date) return true;
     return Boolean(r.slot && r.slot !== p.reattempt?.slot);
+  }
+  /** The closest day that works for this slot: later if possible, because the customer can't be there before. */
+  function nearest(date: string, slot: Slot): string | undefined {
+    const days = validDays(c.now).filter((d) => !slotProblem(d, slot, c.now));
+    return days.find((d) => d > date) ?? days.at(-1);
   }
   function merge(part: Omit<Extract<Pending, { kind: 'change' }>, 'kind'>) {
     s.pending = { ...(s.pending?.kind === 'change' ? s.pending : { kind: 'change' }), ...part };
@@ -270,6 +294,7 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
   }
   function ask(wants = false): Step { say.push(...nextQuestion(s, c, wants)); return step({ status: 'active' }); }
   function note(): Step {
+    s.pending = null; s.draft = {}; // "stop the delivery" must not leave an older booking waiting for a yes
     say.push(returned ? { key: 'returned_note' } : { key: 'booked_note', vars: { date: booked!.date, slot: booked!.slot as Slot } });
     return step();
   }
@@ -308,6 +333,7 @@ export function nextQuestion(s: State, c: Ctx, wants = false): Line[] {
   }
   s.asking = 'when';
   if (s.draft.date && !dayProblem(s.draft.date, c.now) && !s.draft.slot) return [{ key: 'ask_slot', vars: { date: s.draft.date } }];
+  if (s.draft.slot && !s.draft.date) s.listed = true;
   if (s.draft.slot && !s.draft.date) return [{ key: 'ask_day', vars: { slot: s.draft.slot, days: days.filter((d) => !slotProblem(d, s.draft.slot!, c.now)) } }];
   if (s.listed) return [{ key: 'ask_when_short' }];
   s.listed = true;

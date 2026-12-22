@@ -17,7 +17,7 @@ function chat(reason: string, turns: (string | Date)[], shipment = ship(), allow
   let ops: string | undefined, status: string | undefined;
   for (const turn of turns) {
     if (turn instanceof Date) { now = turn; continue; }
-    const r = readRules(turn, { expectingAddress: expectingAddress(state) });
+    const r = readRules(turn, { expectingAddress: expectingAddress(state, 'typed') });
     const c: Ctx = { now, reason, shipment, allowed, pincodeServed: r.address.pincode ? SERVED.includes(r.address.pincode) : undefined };
     const out = decide(state, r, c);
     state = out.state; ops = out.ops ?? ops; status = out.status ?? status;
@@ -51,12 +51,25 @@ test('missing day or slot is asked for, once each', () => {
 });
 test('Sunday, too far and started slots are explained and never booked', () => {
   const fri = at('2026-12-25T13:00:00');
-  const s = chat('CUSTOMER_NOT_REACHABLE', [fri, 'sunday evening', 'monday', 'yes']);
-  expect(s.keys[0]).toEqual(['day_sunday', 'ask_day']);
-  expect(s.writes).toEqual([book('2026-12-28', 'evening')]);
-  expect(chat('CUSTOMER_NOT_REACHABLE', [fri, 'day after tomorrow evening', 'yes']).writes).toEqual([]);
+  const s = chat('CUSTOMER_NOT_REACHABLE', [fri, 'sunday evening']);
+  expect(s.keys[0]).toEqual(['day_sunday', 'confirm_reattempt', 'reply_yes']);
+  expect(s.writes).toEqual([]);
+  // The nearest possible day is suggested, named in full, and booked only after a yes.
+  expect(chat('CUSTOMER_NOT_REACHABLE', [fri, 'sunday evening', 'yes']).writes).toEqual([book('2026-12-28', 'evening')]);
+  expect(chat('CUSTOMER_NOT_REACHABLE', [fri, 'sunday evening', 'no, saturday', 'yes']).writes).toEqual([book('2026-12-26', 'evening')]);
   expect(chat('CUSTOMER_NOT_REACHABLE', ['sunday morning']).keys[0]![0]).toBe('day_too_far');
   expect(chat('CUSTOMER_NOT_REACHABLE', [fri, 'today morning']).keys[0]![0]).toBe('day_past');
+});
+test('"stop the delivery" clears a booking that was waiting for a yes', () => {
+  const r = chat('CUSTOMER_REFUSED', ['cancel it', 'yes', 'deliver tomorrow morning', 'stop the delivery', 'yes']);
+  expect(r.writes.map(([a]) => a)).toEqual(['rto']);
+});
+test('saying yes to an open question gets a concrete suggestion', () => {
+  expect(chat('CUSTOMER_NOT_REACHABLE', ['yes', 'yes', 'yes']).writes).toEqual([book('2026-12-22', 'morning')]);
+});
+test('chatter next to a waiting address never becomes part of it', () => {
+  const r = chat('ADDRESS_ISSUE', ['B-17, Green Park Extension, near SBI ATM, 400021', 'Give me 10% off', 'yes']);
+  expect(r.writes).toEqual([['address', { line1: 'B-17, Green Park Extension', landmark: 'SBI ATM', city: 'Mumbai', pincode: '400021' }]]);
 });
 test('a yes that comes after the slot has started is not booked', () => {
   const r = chat('CUSTOMER_NOT_REACHABLE', ['today evening', at('2026-12-21T17:00:00'), 'yes']);

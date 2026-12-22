@@ -53,6 +53,10 @@ test('a lost response still ends in one booking, and the customer is told it is 
   expect(c.events('REATTEMPT_SCHEDULED')).toBe(1);
   expect(reply).toContain('Booked');
 });
+test('odd invisible characters do not break a reply', async () => {
+  const c = await begin();
+  expect(await c.say('tomorrow\u0000 evening\u0007')).toHaveLength(1);
+});
 test('two "yes" messages at the same moment book once', async () => {
   const c = await begin();
   await c.say('tomorrow evening please');
