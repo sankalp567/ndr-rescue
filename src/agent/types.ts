@@ -1,4 +1,5 @@
 import type { DayRef, Slot } from '../time.ts';
+import type { Topic } from './topics.ts';
 
 export const LANGS = ['en', 'hinglish', 'hi', 'ta'] as const;
 export type Lang = (typeof LANGS)[number];
@@ -16,6 +17,9 @@ export interface Reading {
   day: DayRef | null;
   slot: Slot | null;
   address: AddressParts;
+  topic?: Topic | null;
+  /** It reads like a question, whether or not we know the answer. */
+  question?: boolean;
   source: 'rules' | 'llm' | 'keypad';
 }
 export interface AddressParts { line1?: string; landmark?: string; city?: string; pincode?: string; badPincode?: string }

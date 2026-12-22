@@ -3,6 +3,7 @@ import type { Address, Shipment } from '../tms/client.ts';
 import type { PlannedWrite } from '../tms/writes.ts';
 import { cityForPincode } from './address.ts';
 import type { Key, Vars } from './templates.ts';
+import { FOR_STAFF } from './topics.ts';
 import type { Reading } from './types.ts';
 
 export type Pending =
@@ -16,6 +17,10 @@ export interface State {
   draft: { line1?: string; landmark?: string; city?: string; pincode?: string; date?: string; slot?: Slot; prepaid?: boolean };
   asking: 'when' | 'address' | 'line1' | 'pincode' | 'choice' | 'payment' | 'confirm' | null;
   offTopic: number; unclear: number; changes: number;
+  /** The dates have been listed once; after that a short question is enough. */
+  listed?: boolean;
+  apologised?: boolean;
+  toldLatestDay?: boolean;
 }
 export const newState = (reason: string): State => ({
   pending: null, draft: {}, offTopic: 0, unclear: 0, changes: 0,
@@ -34,6 +39,8 @@ export interface Step {
   state: State; say: Line[]; writes: PlannedWrite[];
   status?: 'active' | 'closed' | 'opted_out' | 'resolved';
   ops?: string;
+  /** Something to keep on the timeline, such as a complaint about the courier. */
+  note?: string;
 }
 /** Text for the TMS's own records: no personal data. */
 const RTO_REASON = { not_ordered: 'Customer says not ordered', not_wanted: 'Customer no longer wants the order' };
@@ -43,14 +50,17 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
   const s: State = structuredClone(prev);
   const has = (...i: Parameters<Reading['intents']['has']>[0][]) => i.some((x) => r.intents.has(x));
   const say: Line[] = [];
-  const step = (extra: Partial<Step> = {}): Step => ({ state: s, say, writes: [], ...extra });
+  const topic = r.topic ?? null;
+  const staff = topic && FOR_STAFF.includes(topic) ? { ops: `asked_${topic}` } : {};
+  const step = (extra: Partial<Step> = {}): Step => ({ state: { ...s, toldLatestDay: s.toldLatestDay || say.some((l) => l.key === 'day_too_far') }, say, writes: [], ...staff, ...(topic === 'complaint' ? { note: topic } : {}), ...extra });
 
   if (has('opt_out')) {
     s.pending = null; s.asking = null; s.draft = {};
     return step({ writes: [{ action: 'opt_out', payload: {} }], status: 'opted_out' });
   }
   const real = has('cancel', 'not_ordered', 'reschedule', 'address', 'prepaid', 'want', 'human', 'anytime', 'already_done');
-  if (has('abuse') && !real) {
+  // "Is this a scam?" is a fair question, and an angry complaint is still a complaint: both get an answer.
+  if (has('abuse') && !real && !topic) {
     s.pending = null; s.asking = null;
     say.push({ key: 'close_abuse' });
     return step({ status: 'closed', ops: 'abuse' });
@@ -68,11 +78,12 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
   const booked = c.shipment.status === 'REATTEMPT_SCHEDULED' ? c.shipment.next_attempt : null;
   const returned = c.shipment.status === 'RTO_CONFIRMED';
   const allow = (a: string) => c.allowed.includes(a);
+  answer();
   const change = has('reschedule', 'address', 'prepaid', 'anytime', 'cancel', 'not_ordered');
 
   // --- an answer to "is this correct?"
   if (s.pending && !has('discount') && !has('off_topic')) {
-    const agreed = (has('confirm') || has('no_landmark')) && !has('deny') || (has('no_landmark') && s.pending.kind === 'change');
+    const agreed = !onlyAsked() && (has('confirm') || has('no_landmark')) && !has('deny') || (has('no_landmark') && s.pending.kind === 'change');
     if (s.pending.kind === 'rto') {
       if (has('cancel', 'not_ordered') || (agreed && !has('reschedule', 'want', 'address', 'prepaid'))) {
         // Saying it again is insisting: "If they insist, we mark RTO. Don't fight."
@@ -81,7 +92,8 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
         return step({ writes: [{ action: 'rto', payload: { reason: RTO_REASON[reason] } }] });
       }
       s.pending = null;
-      if (!change && has('deny', 'want')) return ask(true);
+      if (!change && has('deny', 'want') && !topic) return ask(true);
+      if (topic && !change) { s.pending = prev.pending; return confirm(); }
     } else if (agreed && !newDetails(s.pending)) {
       const p = s.pending;
       if (p.reattempt && slotProblem(p.reattempt.date, p.reattempt.slot, c.now)) {
@@ -98,7 +110,7 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
       if (p.prepaid) writes.push({ action: 'prepaid', payload: { mode: 'prepaid' } });
       if (p.reattempt) writes.push({ action: 'reattempt', payload: { ...p.reattempt } });
       return step({ writes });
-    } else if (has('deny') && !change) {
+    } else if (has('deny') && !change && !topic) {
       s.pending = null; s.draft = {}; s.asking = c.reason === 'ADDRESS_ISSUE' && !booked ? 'address' : 'when';
       say.push({ key: 'ask_change' });
       return step();
@@ -180,10 +192,25 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
     if (change || say.length) return confirm();
   }
 
+  // "It's correct", when we asked for the address, means the one on file is right.
+  if ((topic === 'same_address' || (s.asking === 'address' && has('confirm') && !topic)) && !s.pending) {
+    s.asking = 'when';
+    if (topic !== 'same_address') say.push({ key: 'faq_same_address' });
+    return ask(true);
+  }
+  if (topic === 'new_address') { s.asking = 'address'; return ask(); }
+  if (topic === 'no_cash' && !change && !booked) { s.asking = 'payment'; return ask(); }
+  if (topic === 'forgot') { s.asking = 'choice'; return ask(); }
+  if (r.address.city && !s.pending && ['address', 'line1', 'pincode'].includes(s.asking ?? '')) { s.draft.city = r.address.city; return ask(); }
+
+  // They need longer than we can offer, and already know the latest day: the real choice is a return or a person.
+  if (topic === 'hold' && prev.toldLatestDay && !s.pending) { s.asking = 'choice'; say.push({ key: 'later_choice' }); return step({ status: 'active' }); }
+
   // --- questions, small talk, or nothing we recognise
   if (has('ask_who')) say.push({ key: 'about_us' });
   if (has('ask_item')) say.push({ key: 'about_item' });
   if (has('ask_amount')) say.push({ key: 'about_amount' });
+  if (has('ask_status') && (booked || returned) && !s.pending) return note();
   if (has('ask_status') && !booked && !returned) say.push({ key: 'about_status' });
   if (has('off_topic')) {
     say.push({ key: 'redirect' });
@@ -192,14 +219,23 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
   if (say.length || has('greeting')) return s.pending ? confirm() : ask();
   if (has('thanks') && (booked || returned)) { say.push({ key: 'welcome' }); return step(); }
   if (booked || returned) if (has('confirm', 'want', 'deny')) return note();
-  if (has('want', 'confirm', 'reschedule', 'no_landmark')) { s.unclear = 0; return ask(true); }
-  if (has('deny') && s.asking === 'choice') { s.pending = { kind: 'rto', reason: 'not_wanted' }; return confirm(); }
+  if (has('want', 'confirm', 'reschedule', 'no_landmark') && !onlyAsked()) { s.unclear = 0; return ask(true); }
+  if (has('deny') && !topic && s.asking === 'choice') { s.pending = { kind: 'rto', reason: 'not_wanted' }; return confirm(); }
 
-  say.push({ key: 'unclear' });
+  say.push({ key: s.unclear ? 'unclear_again' : r.question ? 'no_answer' : 'unclear' });
   if (++s.unclear >= 3) { say.push({ key: 'handoff' }); return step({ ops: 'not_understood' }); }
   return s.pending ? confirm() : ask();
 
   // --- helpers
+  /** Answers the question first, then the conversation carries on. */
+  function answer() {
+    if (!topic || topic === 'new_address' || topic === 'no_cash' || (topic === 'late_hours' && s.pending)) return;
+    if (topic === 'hold') { if (!r.day && !s.toldLatestDay) say.push({ key: 'day_too_far' }); return; }
+    if (topic === 'complaint' && s.apologised) { say.push({ key: 'faq_complaint_again' }); return; }
+    if (topic === 'complaint') s.apologised = true;
+    say.push({ key: `faq_${topic}` as Key });
+  }
+  function onlyAsked() { return Boolean(topic && !['same_address', 'complaint', 'late_hours', 'call_first', 'neighbour'].includes(topic)); }
   function newDetails(p: Extract<Pending, { kind: 'change' }>): boolean {
     if (has('cancel', 'not_ordered')) return true;
     const a = r.address;
@@ -250,7 +286,8 @@ function confirmLines(p: Pending): Line[] {
   return [...out, { key: 'reply_yes' }];
 }
 /** What we are waiting for, repeated in the reminder. */
-export function currentPrompt(state: State, c: Ctx): Line[] {
+export function currentPrompt(given: State, c: Ctx): Line[] {
+  const state = { ...given, listed: false }; // time has passed, so show the dates again
   const p = state.pending;
   const stale = p?.kind === 'change' && p.reattempt && slotProblem(p.reattempt.date, p.reattempt.slot, c.now);
   return p && !stale ? confirmLines(p) : nextQuestion(structuredClone(state), c);
@@ -272,5 +309,7 @@ export function nextQuestion(s: State, c: Ctx, wants = false): Line[] {
   s.asking = 'when';
   if (s.draft.date && !dayProblem(s.draft.date, c.now) && !s.draft.slot) return [{ key: 'ask_slot', vars: { date: s.draft.date } }];
   if (s.draft.slot && !s.draft.date) return [{ key: 'ask_day', vars: { slot: s.draft.slot, days: days.filter((d) => !slotProblem(d, s.draft.slot!, c.now)) } }];
+  if (s.listed) return [{ key: 'ask_when_short' }];
+  s.listed = true;
   return [{ key: 'ask_when', vars: { days } }];
 }

@@ -115,7 +115,7 @@ test('brand settings can switch an action off', () => {
   expect(chat('CUSTOMER_NOT_REACHABLE', ['tomorrow evening', 'yes'], ship(), ['rto'])).toMatchObject({ writes: [], ops: 'change_not_allowed_by_brand' });
 });
 test('every template exists in all languages and promises nothing', () => {
-  const now = MON, v = { name: 'K', brand: 'Plum', item: 'Kurta', amount: 399, contact: 'x@y', now, date: '2026-12-22', slot: 'evening' as const, days: validDays(now), address: ADDR, link: 'https://l', pin: '1', hasLandmark: false };
+  const now = MON, v = { name: 'K', brand: 'Plum', item: 'Kurta', amount: 399, contact: 'x@y', now, date: '2026-12-22', slot: 'evening' as const, days: validDays(now), address: ADDR, link: 'https://l', pin: '1', hasLandmark: false, awb: 'DLV1' };
   const promise = /discount|refund|cash ?back|free|% off|छूट|रिफंड|मुफ्त|தள்ளுபடி|இலவச|பணத்தைத் திரும்ப/i;
   for (const [key, t] of Object.entries(TEMPLATES)) for (const l of LANGS) {
     const text = t[l](v as any);

@@ -56,7 +56,7 @@ export class Engine {
   }
   private vars(c: Conversation, extra: Partial<Vars> = {}): Vars {
     const n = c.shipment.ndr;
-    return { name: c.customer_name?.split(/\s+/)[0], brand: c.brand, item: n.items?.[0]?.name, amount: n.cod_amount, contact: config.opsContact, now: this.now(), link: c.shipment.payment_link ?? undefined, ...extra };
+    return { name: c.customer_name?.split(/\s+/)[0], brand: c.brand, item: n.items?.[0]?.name, amount: n.cod_amount, contact: config.opsContact, now: this.now(), link: c.shipment.payment_link ?? undefined, awb: c.awb, address: c.shipment.address, ...extra };
   }
   private render(c: Conversation, lines: Line[]): string {
     const tone = c.shipment.tone ?? 'friendly';
@@ -117,6 +117,7 @@ export class Engine {
     const llm = await this.llm.read(masked.text, { asked: c.state.asking ?? 'nothing in particular', conversationId: c.id, messageId });
     if (!llm) return rules;
     llm.lang ??= rules.lang;
+    llm.question = rules.question;
     llm.address = rules.address; // addresses are only ever read locally
     if (rules.intents.has('address')) llm.intents.add('address');
     return llm;
@@ -137,7 +138,7 @@ export class Engine {
       if (c.status === 'opted_out') { await event('message_ignored_opted_out'); return []; }
 
       const reading = opts.given ?? (await this.read(c, text, msg!.id));
-      await event('message_understood', { message_id: msg!.id, by: reading.source, intents: [...reading.intents], day: reading.day, slot: reading.slot, language: reading.lang, has_address: Boolean(reading.address.line1 || reading.address.pincode) });
+      await event('message_understood', { message_id: msg!.id, by: reading.source, intents: [...reading.intents], day: reading.day, slot: reading.slot, language: reading.lang, topic: reading.topic ?? null, has_address: Boolean(reading.address.line1 || reading.address.pincode) });
       const brand = await this.brand(c.brand);
       if (reading.lang && brand.languages.includes(reading.lang)) c.language = reading.lang;
       const client = await this.tenants.client(c.tenant_id);
@@ -163,6 +164,7 @@ export class Engine {
       c.state = step.state;
       c.status = step.status ?? (c.status === 'closed' ? 'active' : c.status);
       if (step.ops) await this.flag(c, step.ops);
+      if (step.note) await event('customer_said', { topic: step.note });
       if (!step.writes.length) return [...out, ...(await this.finish(c, [step.say]))].slice(-3);
       return [...out, ...(await this.act(c, step, msg!.id, reading, deadline))];
   }

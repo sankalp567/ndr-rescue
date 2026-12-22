@@ -1,6 +1,7 @@
 import type { DayRef, Slot, Weekday } from '../time.ts';
 import { parseAddress } from './address.ts';
 import { detectLang, fixTypos, normalise, words } from './text.ts';
+import { findTopic, ONLY_ASKING } from './topics.ts';
 import { hasAddress, type Intent, type Reading } from './types.ts';
 
 export interface ReadContext { expectingAddress?: boolean }
@@ -138,10 +139,10 @@ const HUMAN = [/\b(?:talk|speak|connect|transfer)\w*\s+(?:me\s+)?(?:to|with)\s+(
 const ALREADY = [/\b(?:already|have|has been|was|got)\s+(?:\w+\s+){0,2}?(?:received|got|delivered|paid|collected)\b/iu, /\b(?:i\s+)?(?:received|got)\s+(?:it|this|the|my)\s*(?:parcel|order|package|item|yesterday|already|today)?/iu, /\bpayment\s+(?:is\s+|ho\s+)?(?:done|gaya|gayi|completed?)\b/iu, /\b(?:mil|aa|deliver ho)\s*(?:gaya|gyi|gya|gayi|chuka)\b/iu, /\b(?:pay|payment|paise|paisa)\s+(?:kar|de)\s*(?:diya|diye|di|chuka)/iu, /मिल\s*(?:गया|गई|चुका)|(?:भुगतान|पेमेंट)\s*(?:कर दिया|हो गया)|पैसे\s*दे\s*दिए/u, /கிடைச்ச|கிடைத்துவிட்ட|கிடைத்தது|வந்துடுச்சு|வந்துவிட்டது|பணம்\s*(?:கட்டிட்டேன்|செலுத்திவிட்டேன்)/u, /\bkidai?ch?a?chu|vand?hudu?chu/iu];
 const NOT_YET = /\b(?:not|never|haven'?t|hasn'?t|didn'?t|wasn'?t|nahi)\b|नहीं|இல்லை|வில்லை/iu;
 const OFF_TOPIC = [/\b(?:cricket|match|score|ipl|weather|joke|movie|song|politics|election|president|prime minister|recommend\w*|suggest\w*|recipe|homework|write (?:me )?(?:a|some)\s+(?:poem|code|essay)|capital of|world cup|stock price|lottery)\b/iu, /\bacch?[ah]a?\s+(?:phone|mobile|laptop)/iu, /मैच|क्रिकेट|मौसम|चुटकुला|फिल्म/u, /மேட்ச்|கிரிக்கெட்|வானிலை|சினிமா|ஜோக்/u];
-const ASK_WHO = [/\bwho\s+(?:are you|is this|r u)/iu, /\b(?:are you|is this)\s+(?:a\s+)?(?:bot|robot|human|real|ai|genuine|scam|fraud)/iu, /\b(?:aap|tum|ye|yeh)\s+kaun\b|\bkaun\s+(?:ho|hai|bol)/iu, /कौन (?:हो|हैं|है|बोल)/u, /யார் (?:நீங்கள்|நீங்க|இது)|நீங்கள் யார்|நீங்க யார்/u];
+const ASK_WHO = [/\bwho\s+(?:are you|is this|r u)/iu, /\b(?:are you|is this)\s+(?:a\s+)?(?:bot|robot|human|real|ai|genuine|scam|fraud)/iu, /\b(?:aap|tum|ye|yeh)\s+kaun\b|\bkaun\s+(?:ho|hai|bol)/iu, /^\W*(?:kaun|who|कौन|யார்)\W*$/iu, /कौन (?:हो|हैं|है|बोल)/u, /யார் (?:நீங்கள்|நீங்க|இது)|நீங்கள் யார்|நீங்க யார்/u];
 const ASK_ITEM = [/\bwh(?:at|ich)\s+(?:is\s+(?:it|this|in|the)|item|product|order|parcel|did i)/iu, /\b(?:kaunsa|konsa|kya)\s+(?:order|parcel|saman|item|hai)/iu, /कौन सा|कौनसा|क्या (?:सामान|ऑर्डर|पार्सल)/u, /என்ன (?:பொருள்|ஆர்டர்|பார்சல்)|எந்த ஆர்டர்/u];
 const ASK_AMOUNT = [/\bhow much\b|\bwhat(?:'s| is) the (?:amount|price|total|cost)/iu, /\bkitn[ae]\b/iu, /कितन[ाेी]/u, /எவ்வளவு/u];
-const ASK_STATUS = [/\bwhere\s+(?:is|'s)\b.*\b(?:order|parcel|package|delivery|it)\b/iu, /\bwhen\s+(?:will|is|are)\b/iu, /\bkab\s+(?:aa|mil|deliver)|\bkaha+n?\s+(?:hai|pahu)/iu, /कब (?:आ|मिल)|कहां/u, /எப்போ|எங்கே/u];
+const ASK_STATUS = [/\bwhere(?:\s+is|'s)\b.*\b(?:order|parcel|package|delivery|it)\b/iu, /\bwhen\s+(?:will|is|are)\b/iu, /\bkab\s+(?:aa|mil|deliver)|\bkaha+n?\s+(?:hai|pahu)/iu, /कब (?:आ|मिल)|कहां/u, /எப்போ|எங்கே/u];
 
 const any = (list: RegExp | RegExp[], s: string) => (Array.isArray(list) ? list : [list]).some((r) => r.test(s));
 
@@ -184,6 +185,11 @@ export function readRules(raw: string, ctx: ReadContext = {}): Reading {
     if (any(ASK_STATUS, s) && !r.day) has.add('ask_status');
   }
   if (/\b(?:no|without)\s+landmark|landmark\s+(?:nahi|nahin|none|no)\b|लैंडमार्क\s+नहीं|லேண்ட்மார்க்\s+இல்லை/iu.test(s)) has.add('no_landmark');
+  // An address or a clear day settles what the message is about.
+  r.question = /[?？]\s*$/.test(s) || /^(?:can|could|will|would|is|are|do|does|did|how|why|what|where|when|which|who|kya|kaise|kyun?|kab|kahan?)\b/iu.test(s) || /^(?:क्या|कैसे|क्यों|कब|कहां|कौन)/u.test(s) || /(?:எப்படி|ஏன்|என்ன|எப்போ|எங்கே)/u.test(s);
+  r.topic = hasAddress(r.address) ? null : findTopic(s);
+  if (r.topic && ONLY_ASKING.includes(r.topic)) for (const i of ['cancel', 'prepaid', 'want', 'ask_amount', 'human'] as const) if (!(i === 'cancel' && /^\W*(?:ok|please|just)?\s*(?:cancel|return)\b/iu.test(s))) has.delete(i);
+  if (r.topic === 'call_first' || r.topic === 'order_number') { has.delete('human'); has.delete('ask_status'); has.delete('ask_item'); }
   const no = any(NO, s) || /👎/u.test(s), yes = YES.test(s) || /[👍👌✅]/u.test(s);
   if (no && !/\bno problem\b|\bno issue/i.test(s)) has.add('deny');
   else if (yes) has.add('confirm');

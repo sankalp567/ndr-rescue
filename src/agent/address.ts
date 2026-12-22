@@ -88,7 +88,7 @@ export function parseAddress(raw: string, expecting = false): AddressParts {
   if (line1.length >= 3 && (PLACE.test(line1) ? /\d/.test(line1) || strong || (expecting && kept.length > 1) : /\d/.test(line1) && /\p{L}{3}/u.test(line1) && (strong || expecting))) out.line1 = line1;
   // A landmark or city on its own is only meaningful once we are talking about the address.
   if (!out.line1 && !out.pincode && !out.badPincode && !expecting && !/landmark|लैंडमार्क/i.test(raw)) { delete out.landmark; delete out.city; }
-  if (!out.line1 && !out.pincode && !out.landmark) delete out.city;
+  if (!out.line1 && !out.pincode && !out.landmark && !expecting) delete out.city;
   return out;
 }
 

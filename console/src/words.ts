@@ -5,7 +5,10 @@ export const OPS_REASON: Record<string, string> = {
   no_reply: 'No reply after the reminder', abuse: 'Customer was angry', asked_for_human: 'Asked for a person', off_topic: 'Kept going off topic', says_already_done: 'Says it was already delivered or paid', not_understood: 'Agent could not understand', too_many_changes: 'Changed the booking too often',
   tms_write_waiting: 'TMS is not confirming a change', return_not_allowed_by_brand: 'Wants a return, but the brand does not allow it', change_not_allowed_by_brand: 'Wants a change the brand does not allow',
 };
-export const opsReason = (r?: string | null) => (r ? OPS_REASON[r] ?? (r.startsWith('tms_rejected_') ? 'TMS refused a change' : r) : 'New message for staff');
+const TOPIC: Record<string, string> = { complaint: 'complained about the courier', charge: 'asked about return charges', safe: 'asked if this is genuine', price: 'says the price is wrong', forgot: 'does not remember the order', pickup: 'wants to collect it', neighbour: 'wants it left with someone else', open_box: 'wants to open it before paying', call_first: 'wants a call before delivery', link_problem: 'payment link is not working', pay_at_door: 'asked to pay by card or UPI at the door', part_pay: 'asked to pay part', address_on_file: 'asked which address we have', order_number: 'asked for the order number', late_hours: 'wants a late delivery', hold: 'wants it held for longer', same_address: 'says the address is right', new_address: 'says the address changed', no_cash: 'has no cash' };
+/** What the agent took from one message: the question or problem raised, and what the customer wants. */
+export const understood = (d: any): string => [d.topic && (TOPIC[d.topic] ?? d.topic), (d.intents?.length || !d.topic) && intents(d.intents)].filter(Boolean).join(', ');
+export const opsReason = (r?: string | null) => (r ? OPS_REASON[r] ?? (r.startsWith('asked_') && TOPIC[r.slice(6)] ? `Customer ${TOPIC[r.slice(6)]}` : r.startsWith('tms_rejected_') ? 'TMS refused a change' : r) : 'New message for staff');
 const INTENT: Record<string, string> = { opt_out: 'stop messages', abuse: 'angry', cancel: 'wants a return', not_ordered: 'says they never ordered it', want: 'wants the parcel', reschedule: 'gave a day or time', address: 'gave address details', prepaid: 'wants to pay online', discount: 'asked for a discount or refund', confirm: 'said yes', deny: 'said no', human: 'wants a person', ask_who: 'asked who we are', ask_item: 'asked what the parcel is', ask_amount: 'asked the amount', ask_status: 'asked where it is', off_topic: 'off topic', thanks: 'thanked us', greeting: 'greeted us', anytime: 'any time is fine', no_landmark: 'has no landmark', already_done: 'says it is already delivered or paid' };
 export const intents = (list: string[] = []) => (list.length ? list.map((i) => INTENT[i] ?? i).join(', ') : 'nothing clear');
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
@@ -47,7 +50,8 @@ export function event(e: any): { text: string; tone?: 'bad' | 'good' } {
     case 'ndr_received': return { text: `Failed delivery received (${d.via === 'webhook' ? 'webhook' : 'polling'})` };
     case 'customer_contacted': return { text: 'Customer contacted' };
     case 'not_contacted_opted_out': return { text: 'Not contacted: this customer has opted out' };
-    case 'message_understood': return { text: `Customer ${intents(d.intents)}` };
+    case 'message_understood': return { text: `Customer ${understood(d)}` };
+    case 'customer_said': return { text: `On record: customer ${TOPIC[d.topic] ?? d.topic}`, tone: 'bad' };
     case 'message_ignored_opted_out': return { text: 'Customer wrote after opting out. We sent nothing.' };
     case 'customer_confirmed': return { text: `Customer confirmed: ${(d.actions ?? []).map((a: string) => ACTION[a]?.toLowerCase()).join(', ')}` };
     case 'tms_write_done': return { text: `TMS confirmed: ${what}${d.note ? ` (${d.note})` : ''}`, tone: 'good' };

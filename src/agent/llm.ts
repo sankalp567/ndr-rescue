@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { config } from '../config.ts';
 import type { Db } from '../db.ts';
 import type { DayRef, Weekday } from '../time.ts';
+import { TOPICS } from './topics.ts';
 import { type Intent, LANGS, type Reading } from './types.ts';
 
 const LLM_INTENTS = ['opt_out', 'abuse', 'cancel', 'not_ordered', 'want', 'reschedule', 'prepaid', 'discount', 'confirm', 'deny', 'human', 'ask_who', 'ask_item', 'ask_amount', 'ask_status', 'off_topic', 'thanks', 'greeting', 'anytime', 'no_landmark', 'already_done'] as const satisfies readonly Intent[];
@@ -13,6 +14,7 @@ const Schema = z.object({
   day: z.enum(['none', 'today', 'tomorrow', 'day_after_tomorrow', 'in_3_days', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'date']),
   day_of_month: z.number().int().nullable(),
   slot: z.enum(['none', 'morning', 'afternoon', 'evening']),
+  topic: z.enum(['none', ...TOPICS]),
 });
 
 const SYSTEM = `You read one WhatsApp message from a customer in India whose cash-on-delivery parcel could not be delivered. Return what it means as JSON. You never reply to the customer.
@@ -37,6 +39,8 @@ intents (choose all that apply, or none):
 
 day: the day they want delivery. If they correct themselves ("tomorrow, no wait, Wednesday"), use the last one. Ignore days they rule out ("kal nahi, parso" is day_after_tomorrow) or mention about the past ("kal ghar pe nahi tha"). "kal" about the future is tomorrow; "parso" is day_after_tomorrow. Use "date" with day_of_month for a calendar date. "Pay now" is not a delivery day.
 slot: morning is before 12, afternoon is 12 to 4, evening is after 4 (night also counts as evening). "First half" is morning, "second half" is afternoon.
+topic: a question or problem raised, or "none". Asking about something is not requesting it: "will I be charged if I return it?" is topic charge and not cancel; "is it safe to pay online?" is topic safe and not prepaid; "the price was wrong" is topic price and not cancel.
+complaint (nobody came, courier lied or was rude), charge (cost of returning), safe (can they trust us or the link), price (amount is wrong), forgot (doesn't remember ordering), pickup, neighbour (or guard), open_box (check before paying), call_first, link_problem, pay_at_door (card or UPI on delivery), part_pay, address_on_file (which address do we have), order_number, late_hours (after 8pm), hold (keep it for later than 3 days), same_address (address on file is right), new_address (says it changed, without giving it).
 language: the language of this message; Tamil in Roman letters is "ta"; use "unknown" for STOP, numbers or emoji.`;
 
 export interface LlmContext { asked: string; conversationId: string; messageId?: number }
@@ -51,7 +55,7 @@ export function toReading(o: z.infer<typeof Schema>): Reading {
   const slot = o.slot === 'none' ? null : o.slot;
   const intents = new Set<Intent>(o.intents);
   if (day || slot) intents.add('reschedule'); else intents.delete('reschedule');
-  return { intents, lang: o.language === 'unknown' ? null : o.language, day, slot, address: {}, source: 'llm' };
+  return { intents, lang: o.language === 'unknown' ? null : o.language, day, slot, address: {}, topic: o.topic === 'none' ? null : o.topic, source: 'llm' };
 }
 
 /** Returns null on any problem (timeout, refusal, bad output, over budget). The caller then uses the rules. */
