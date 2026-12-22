@@ -40,7 +40,7 @@ function Read({ messages, readings, prompts }: { messages: any[]; readings: Map<
   return <div className="sheet yellow"><h3>What the agent understood</h3>{known.map((m) => {
     const r = readings.get(m.id), l = prompts.get(m.id), when = [dayRef(r.day), r.slot].filter(Boolean).join(', ');
     return <div key={m.id} className="read"><p>Customer {intents(r.intents)}{when && `: ${when}`}{r.language && ` (${LANG[r.language]})`}</p>
-      {l ? <details><summary>What the LLM saw</summary><pre>{l.prompt}</pre></details> : <p className="fine">{r.has_address ? 'Read by our own rules. Addresses never go to the LLM.' : 'Read by our own rules. Nothing went to the LLM.'}</p>}</div>;
+      {r.by === 'keypad' ? <p className="fine">Pressed on the call. Nothing went to the LLM.</p> : l ? <details><summary>What the LLM saw</summary><pre>{l.prompt}</pre></details> : <p className="fine">{r.has_address ? 'Read by our own rules. Addresses never go to the LLM.' : 'Read by our own rules. Nothing went to the LLM.'}</p>}</div>;
   })}</div>;
 }
 function shows(w: any): string {

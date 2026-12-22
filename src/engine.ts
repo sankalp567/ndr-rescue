@@ -11,6 +11,7 @@ import { logEvent } from './events.ts';
 import { hash, type Tenants } from './tenants.ts';
 import { slotProblem } from './time.ts';
 import type { Ndr, Shipment } from './tms/client.ts';
+import { type CallState, press, screen, type Screen } from './call.ts';
 import { type DecisionResult, DecisionPending, openDecision, type PlannedWrite, runDecision, type WriteRow } from './tms/writes.ts';
 
 export type Channel = 'chat' | 'eval';
@@ -49,9 +50,9 @@ export class Engine {
     c.channel === 'chat' && c.phone ? `phone:${hash(c.phone)}` : `awb:${c.tenant_id}:${c.awb}`;
   private optedOut = async (c: Parameters<Engine['optOutScope']>[0]) => (await this.db.q(`select 1 from opt_outs where scope = $1`, [this.optOutScope(c)])).length > 0;
 
-  private async brand(name: string): Promise<{ allowed: string[]; languages: string[]; tone: Tone }> {
+  private async brand(name: string): Promise<{ allowed: string[]; languages: string[]; tone: Tone; voice_call: boolean }> {
     const [b] = await this.db.q(`select * from brand_configs where brand = $1`, [name]);
-    return (b as any) ?? { allowed: ['reattempt', 'address', 'prepaid', 'rto'], languages: [...LANGS], tone: 'friendly' };
+    return (b as any) ?? { allowed: ['reattempt', 'address', 'prepaid', 'rto'], languages: [...LANGS], tone: 'friendly', voice_call: false };
   }
   private vars(c: Conversation, extra: Partial<Vars> = {}): Vars {
     const n = c.shipment.ndr;
@@ -123,7 +124,10 @@ export class Engine {
 
   /** Handles one customer message and returns the replies, after any TMS write has settled. */
   receive(id: string, text: string, opts: { waitMs?: number } = {}): Promise<string[]> {
-    return this.alone(id, async () => {
+    return this.alone(id, () => this.handle(id, text, opts));
+  }
+  /** `given` is a keypad answer, whose meaning is already known. */
+  private async handle(id: string, text: string, opts: { waitMs?: number; given?: Reading }): Promise<string[]> {
       const deadline = Date.now() + (opts.waitMs ?? 20_000);
       const c = await this.load(id);
       if (!c) throw new Error('conversation not found');
@@ -132,7 +136,7 @@ export class Engine {
       const event = (kind: string, detail: unknown = {}) => logEvent(this.db, { tenantId: c.tenant_id, awb: c.awb, conversationId: id, kind, detail });
       if (c.status === 'opted_out') { await event('message_ignored_opted_out'); return []; }
 
-      const reading = await this.read(c, text, msg!.id);
+      const reading = opts.given ?? (await this.read(c, text, msg!.id));
       await event('message_understood', { message_id: msg!.id, by: reading.source, intents: [...reading.intents], day: reading.day, slot: reading.slot, language: reading.lang, has_address: Boolean(reading.address.line1 || reading.address.pincode) });
       const brand = await this.brand(c.brand);
       if (reading.lang && brand.languages.includes(reading.lang)) c.language = reading.lang;
@@ -161,13 +165,13 @@ export class Engine {
       if (step.ops) await this.flag(c, step.ops);
       if (!step.writes.length) return [...out, ...(await this.finish(c, [step.say]))].slice(-3);
       return [...out, ...(await this.act(c, step, msg!.id, reading, deadline))];
-    });
   }
 
   private async act(c: Conversation, step: Step, messageId: number, reading: Reading, deadline: number): Promise<string[]> {
     const stop = step.writes[0]?.action === 'opt_out';
     // From this moment nothing else is sent to them, whatever happens to the TMS call.
     if (stop) await this.db.q(`insert into opt_outs (scope, conversation_id) values ($1,$2) on conflict do nothing`, [this.optOutScope(c), c.id]);
+    if (stop) await this.db.q(`update calls set status = 'ended', ended_at = now() where conversation_id = $1 and status = 'ringing'`, [c.id]);
     await this.save(c);
     const client = await this.tenants.client(c.tenant_id);
     let id: string;
@@ -268,6 +272,64 @@ export class Engine {
   handOff(id: string, reason: string): Promise<void> {
     return this.alone(id, async () => { const c = await this.load(id); if (c && !c.needs_ops) await this.flag(c, reason); });
   }
+  // --- voice call for customers who don't reply
+
+  /** Rings once per chat, and only after the reminder went unanswered. */
+  startCall = (id: string, by: string) => this.alone(id, async () => {
+    const c = await this.opsLoad(id, false);
+    if (c.status !== 'active' || c.resolved_at || !c.reminded_at || (c.last_inbound_at && c.last_inbound_at > c.last_outbound_at!)) throw new OpsError('A call is only for customers who have not answered the reminder.');
+    const [call] = await this.db.q(`insert into calls (id, conversation_id, status, state, started_by) values ($1,$2,'ringing',$3,$4) on conflict (conversation_id) do nothing returning id`, [randomUUID(), id, JSON.stringify({ step: 'menu' }), by]);
+    if (!call) throw new OpsError('We have already called this customer once.');
+    await this.opsEvent(c, 'call_started', { by });
+  });
+  wantsCall = async (id: string): Promise<boolean> => {
+    const c = await this.load(id);
+    return Boolean(c && (await this.brand(c.brand)).voice_call && !(await this.db.q(`select 1 from calls where conversation_id = $1`, [id])).length);
+  };
+  /** Nobody picked up. The chat then goes to staff as usual. */
+  missCall = (id: string) => this.alone(id, async () => {
+    const [call] = await this.db.q(`update calls set status = 'missed', ended_at = now() where conversation_id = $1 and status = 'ringing' returning id`, [id]);
+    const c = call && (await this.load(id));
+    if (c) await this.opsEvent(c, 'call_missed', {});
+  });
+  /** The customer closed the page mid-call. */
+  dropCall = (id: string) => this.alone(id, async () => {
+    const [call] = await this.db.q(`update calls set status = 'ended', ended_at = now() where conversation_id = $1 and status = 'answered' returning id`, [id]);
+    const c = call && (await this.load(id));
+    if (c) await this.opsEvent(c, 'call_ended', {});
+  });
+  /** Answer, a key, or hang up. Returns what to say next. */
+  callAction = (id: string, a: { action: 'answer' | 'key' | 'hangup'; key?: string }): Promise<Screen | null> => this.alone(id, async () => {
+    const c = await this.load(id), [call] = await this.db.q(`select * from calls where conversation_id = $1 and status in ('ringing','answered')`, [id]);
+    if (!c || !call) return null;
+    const lang = c.language ?? 'en', state = call.state as CallState;
+    const show = (s: CallState, o: { intro?: boolean; spoken?: string; needsAddress?: boolean } = {}) => screen(s, lang, { now: this.now(), brand: c.brand, intro: Boolean(o.intro), needsAddress: Boolean(o.needsAddress), spoken: o.spoken });
+    const set = (s: CallState, status = 'answered') => this.db.q(`update calls set state = $2, status = $3, ended_at = case when $3 = 'ended' then now() end where id = $1`, [call.id, JSON.stringify(s), status]);
+    if (a.action === 'hangup') {
+      await set({ step: 'over' }, call.status === 'ringing' ? 'missed' : 'ended');
+      await this.opsEvent(c, call.status === 'ringing' ? 'call_declined' : 'call_ended', {});
+      return null;
+    }
+    if (a.action === 'answer') {
+      if (call.status === 'ringing') await this.opsEvent(c, 'call_answered', {});
+      await set(state);
+      return show(state, { intro: true });
+    }
+    if (call.status !== 'answered') return null;
+    const p = press(state, a.key ?? '', lang, this.now());
+    if ('unknown' in p) return show(state, { spoken: state.step === 'confirm' ? this.spoken(c) : undefined });
+    if ('next' in p) { await set(p.next); return show(p.next); }
+    const replies = await this.handle(id, `📞 ${p.label}`, { given: p.reading });
+    const now = (await this.load(id))!;
+    if (now.state.pending) { const s: CallState = { step: 'confirm' }; await set(s); return show(s, { spoken: this.spoken(now) }); }
+    await set({ step: 'over' }, 'ended');
+    await this.opsEvent(c, 'call_ended', {});
+    // An address is typed, not spoken: we can't check spelling by ear, and it must not go through a speech service.
+    return show({ step: 'over' }, { spoken: replies[0]?.replace(/https?:\/\/\S+/g, '').replace(' 🙂', ''), needsAddress: c.reason_code === 'ADDRESS_ISSUE' && now.outcome === 'reattempt' });
+  });
+  /** The pending confirmation, without the "reply YES" line: on a call you press a key. */
+  private spoken = (c: Conversation) => this.render(c, currentPrompt(c.state, this.ctx(c, [])).filter((l) => l.key !== 'reply_yes'));
+
   // --- human takeover
 
   private async opsLoad(id: string, needsTakeover = true): Promise<Conversation> {

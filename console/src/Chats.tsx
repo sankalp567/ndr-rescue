@@ -56,6 +56,7 @@ function Chat({ id, me, changed, setSource }: { id: string; me: Me; changed: () 
         <div><h1>{c.customer_name}</h1><p>{c.brand}, {REASON[c.reason_code]}, {LANG[c.language ?? 'unknown']} <span className={`tag ${s.kind}`}>{s.text}</span></p></div>
         <div className="actions">
           {c.needs_ops && !human && <button disabled={busy} onClick={() => act('handled')}>Mark as handled</button>}
+          {c.can_call && <button disabled={busy} onClick={() => act('call')}>Call the customer</button>}
           {c.can_remind && !c.needs_ops && <button disabled={busy} onClick={() => act('remind')}>Send the reminder</button>}
           {!out && (human ? <button className="primary" disabled={busy} onClick={() => act('handback')}>Hand back to agent</button> : <button className="primary" disabled={busy} onClick={() => act('takeover')}>Take over</button>)}
         </div>

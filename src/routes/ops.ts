@@ -26,7 +26,7 @@ const List = z.object({
   source: Source, view: z.enum(Object.keys(VIEWS) as [string, ...string[]]).default('all'), reason: z.enum(REASONS).optional(), brand: z.string().max(80).optional(),
   language: z.enum([...LANGS, 'unknown']).optional(), q: z.string().trim().max(60).optional(), offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
-const Brand = z.object({ tone: z.enum(TONES), allowed: z.array(z.enum(['reattempt', 'address', 'prepaid', 'rto'])), languages: z.array(z.enum(LANGS)).min(1) });
+const Brand = z.object({ tone: z.enum(TONES), allowed: z.array(z.enum(['reattempt', 'address', 'prepaid', 'rto'])), languages: z.array(z.enum(LANGS)).min(1), voice_call: z.boolean().default(false) });
 const Action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reattempt'), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), slot: z.enum(SLOTS) }), z.object({ action: z.literal('rto') })]);
 const SESSION_HOURS = 12;
@@ -111,6 +111,7 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
       return {
         id: c.id, awb: c.awb, brand: c.brand, channel: c.channel, reason_code: c.reason_code, language: c.language, status: c.status, needs_ops: c.needs_ops, ops_reason: c.ops_reason, assignee: c.assignee,
         customer_name: c.customer_name, phone: c.phone, created_at: c.created_at, resolved_at: c.resolved_at, reminded_at: c.reminded_at,
+        can_call: c.status === 'active' && !c.resolved_at && c.reminded_at && (!c.last_inbound_at || c.last_inbound_at < c.last_outbound_at) && !(await db.q(`select 1 from calls where conversation_id = $1`, [c.id])).length,
         can_remind: c.status === 'active' && !c.reminded_at && !c.resolved_at && (!c.last_inbound_at || c.last_inbound_at < c.last_outbound_at),
         shipment, ndr: { remark: ndr.courier_remark, attempt_no: ndr.attempt_no, attempted_at: ndr.attempted_at, amount: ndr.cod_amount, items: ndr.items, address: ndr.address }, messages, timeline, decisions, llm,
       };
@@ -122,6 +123,7 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
       if (!(await engine.remind(id(req)))) throw new OpsError('No reminder sent. Each customer gets one at most, and only while we are waiting for them.');
       return { ok: true };
     });
+    r.post('/conversations/:id/call', async (req) => { await engine.startCall(id(req), by(req)); return { ok: true }; });
     r.post('/conversations/:id/reply', async (req, reply) => {
       const b = z.object({ text: z.string().trim().min(1).max(2000), sure: z.boolean().default(false) }).parse(req.body);
       if (!b.sure && mentionsMoneyBack(b.text)) return reply.code(422).send({ warning: 'This mentions a discount, refund or free delivery. Dellivery may not promise any of these.' });
@@ -149,12 +151,12 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
     });
 
     r.get('/brands', async () => db.q(
-      `select n.brand, coalesce(b.tone, 'friendly') as tone, coalesce(b.allowed, '["reattempt","address","prepaid","rto"]') as allowed, coalesce(b.languages, '["en","hinglish","hi","ta"]') as languages
+      `select n.brand, coalesce(b.tone, 'friendly') as tone, coalesce(b.allowed, '["reattempt","address","prepaid","rto"]') as allowed, coalesce(b.languages, '["en","hinglish","hi","ta"]') as languages, coalesce(b.voice_call, false) as voice_call
        from (select distinct brand from conversations union select brand from brand_configs) n left join brand_configs b on b.brand = n.brand order by 1`));
     r.put('/brands/:id', async (req) => {
       const b = Brand.parse(req.body);
-      await db.q(`insert into brand_configs (brand, tone, allowed, languages) values ($1,$2,$3,$4) on conflict (brand) do update set tone = excluded.tone, allowed = excluded.allowed, languages = excluded.languages`,
-        [id(req), b.tone, JSON.stringify(b.allowed), JSON.stringify(b.languages)]);
+      await db.q(`insert into brand_configs (brand, tone, allowed, languages, voice_call) values ($1,$2,$3,$4,$5) on conflict (brand) do update set tone = excluded.tone, allowed = excluded.allowed, languages = excluded.languages, voice_call = excluded.voice_call`,
+        [id(req), b.tone, JSON.stringify(b.allowed), JSON.stringify(b.languages), b.voice_call]);
       return { ok: true };
     });
 

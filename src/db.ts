@@ -51,9 +51,13 @@ create table if not exists opt_outs (
 alter table conversations add column if not exists assignee text;
 alter table ndrs add column if not exists contacted boolean not null default false;
 alter table llm_calls add column if not exists message_id bigint;
+create table if not exists calls (
+  id text primary key, conversation_id text not null unique references conversations(id), status text not null, state jsonb not null,
+  started_by text not null, created_at timestamptz not null default now(), ended_at timestamptz);
 create table if not exists brand_configs (
   brand text primary key, tone text not null default 'friendly', allowed jsonb not null default '["reattempt","address","prepaid","rto"]',
   languages jsonb not null default '["en","hinglish","hi","ta"]');
+alter table brand_configs add column if not exists voice_call boolean not null default false;
 `;
 
 export async function openDb(opts: { url?: string; dataDir?: string } = {}): Promise<Db> {

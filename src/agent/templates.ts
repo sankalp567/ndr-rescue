@@ -150,6 +150,19 @@ export const TEMPLATES = {
   booked_note: t((v) => `Your delivery is booked for ${when(v, 'en')}.`, (v) => `Aapki delivery ${when(v, 'hinglish')} ke liye book hai.`, (v) => `आपकी डिलीवरी ${when(v, 'hi')} के लिए बुक है।`, (v) => `உங்கள் டெலிவரி ${when(v, 'ta')} பதிவாகியுள்ளது.`),
   returned_note: t(() => 'This order is already going back to the seller.', () => 'Yeh order pehle se seller ko wapas ja raha hai.', () => 'यह ऑर्डर पहले से विक्रेता को वापस जा रहा है।', () => 'இந்த ஆர்டர் ஏற்கனவே விற்பனையாளருக்குத் திரும்பிக்கொண்டிருக்கிறது.'),
   welcome: t(() => "You're welcome.", () => 'Dhanyavaad.', () => 'धन्यवाद।', () => 'நன்றி.'),
+  // --- keypad call: short sentences, because they are heard
+  call_hello: t((v) => `Hello, this is Dellivery's automated call about your ${v.brand} order.`, (v) => `Namaste, yeh Dellivery ki automated call hai, aapke ${v.brand} order ke baare mein.`, (v) => `नमस्ते, यह Dellivery की ऑटोमेटेड कॉल है, आपके ${v.brand} ऑर्डर के बारे में।`, (v) => `வணக்கம், இது உங்கள் ${v.brand} ஆர்டர் பற்றிய Dellivery இன் தானியங்கி அழைப்பு.`),
+  call_menu: t(() => 'We could not deliver it. For a new delivery, press 1. To return it, press 2. To talk to a person, press 3. To stop all messages, press 9.', () => 'Hum ise deliver nahi kar paye. Dobara delivery ke liye 1 dabayein. Wapas karne ke liye 2. Kisi vyakti se baat ke liye 3. Sabhi message band karne ke liye 9.', () => 'हम इसे डिलीवर नहीं कर पाए। दोबारा डिलीवरी के लिए 1 दबाएं। वापस करने के लिए 2। किसी व्यक्ति से बात के लिए 3। सभी संदेश बंद करने के लिए 9।', () => 'டெலிவரி செய்ய முடியவில்லை. மீண்டும் டெலிவரிக்கு 1 அழுத்தவும். திருப்பி அனுப்ப 2. ஒருவருடன் பேச 3. எல்லா செய்திகளையும் நிறுத்த 9.'),
+  call_day: t(() => 'Which day should we come?', () => 'Kis din aayein?', () => 'किस दिन आएं?', () => 'எந்த நாள் வரலாம்?'),
+  call_slot: t(() => 'What time of day?', () => 'Kis time aayein?', () => 'किस समय आएं?', () => 'எந்த நேரம் வரலாம்?'),
+  call_type_address: t(() => 'Please also type your full address in this chat.', () => 'Kripya apna pura address is chat mein likh dein.', () => 'कृपया अपना पूरा पता इस चैट में लिख दें।', () => 'உங்கள் முழு முகவரியை இந்த சாட்டில் எழுதவும்.'),
+  call_bye: t(() => 'Goodbye.', () => 'Namaste.', () => 'नमस्ते।', () => 'நன்றி, வணக்கம்.'),
+  call_opt_deliver: t(() => 'New delivery', () => 'Dobara delivery', () => 'दोबारा डिलीवरी', () => 'மீண்டும் டெலிவரி'),
+  call_opt_return: t(() => 'Return the order', () => 'Order wapas karein', () => 'ऑर्डर वापस करें', () => 'ஆர்டரைத் திருப்பி அனுப்பு'),
+  call_opt_person: t(() => 'Talk to a person', () => 'Kisi se baat karein', () => 'किसी से बात करें', () => 'ஒருவருடன் பேச'),
+  call_opt_stop: t(() => 'Stop all messages', () => 'Message band karein', () => 'संदेश बंद करें', () => 'செய்திகளை நிறுத்து'),
+  call_opt_yes: t(() => 'Yes, correct', () => 'Haan, sahi hai', () => 'हाँ, सही है', () => 'ஆம், சரி'),
+  call_opt_change: t(() => 'Change it', () => 'Badlein', () => 'बदलें', () => 'மாற்று'),
   reminder: t((v) => `A quick reminder about your ${order(v)} order.`, (v) => `Aapke ${order(v)} order ke baare mein ek reminder.`, (v) => `आपके ${order(v)} ऑर्डर के बारे में एक रिमाइंडर।`, (v) => `உங்கள் ${order(v)} ஆர்டர் பற்றிய நினைவூட்டல்.`),
 } satisfies Record<string, T>;
 
