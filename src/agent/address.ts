@@ -12,7 +12,7 @@ const TIME = words('today', 'tomorrow', 'tmrw', 'tomm?orr?ow', 'morning', 'eveni
   'आज', 'कल', 'परसों', 'सुबह', 'शाम', 'दोपहर', 'भेज', 'डिलीवर', 'இன்று', 'நாளை', 'காலை', 'மாலை', 'மதியம்', 'அனுப்ப', 'வாருங்கள்');
 
 /** Talk that is never part of an address, even next to one. */
-const CHATTER = words('discounts?', 'off', 'refund', 'price', 'pay', 'paise', 'paisa', 'waste', 'karo', 'kar do', 'give me', 'i want', 'please', 'why', 'kyun?', 'chahiye', 'bekaa?r', 'idiots?', 'useless', 'message', 'link', 'cancel', 'return', 'wapa?s', 'order', 'parcel', 'छूट', 'चाहिए', 'वापस', 'रद्द', 'ஆர்டர்', 'வேண்டாம்', 'தள்ளுபடி');
+const CHATTER = words('not', 'nahi', 'नहीं', 'discounts?', 'off', 'refund', 'price', 'pay', 'paise', 'paisa', 'waste', 'karo', 'kar do', 'give me', 'i want', 'please', 'why', 'kyun?', 'chahiye', 'bekaa?r', 'idiots?', 'useless', 'message', 'link', 'cancel', 'return', 'wapa?s', 'order', 'parcel', 'छूट', 'चाहिए', 'वापस', 'रद्द', 'ஆர்டர்', 'வேண்டாம்', 'தள்ளுபடி');
 
 const ADDR = String.raw`(?:address|addr|adress|pata|पता|முகவரி|அட்ரஸ்|mugavari)`;
 const LEAD_IN = [
@@ -74,7 +74,7 @@ export function parseAddress(raw: string, asked: boolean | 'landmark' = false): 
 
   const kept: string[] = [];
   let started = false;
-  for (let seg of s.split(/(?<=\p{L}{3,})(?<!\b(?:apt|opp|sec|blk|bldg|flt))\.\s+|(?<=[\p{M}\d])\.\s+|[,;\n।]+/iu)) {
+  for (let seg of s.split(/(?<=\p{L}{3,})(?<!\b(?:apt|opp|sec|blk|bldg|flt))\.\s+|(?<=[\p{M}\d]|\d(?:st|nd|rd|th))\.\s+|[,;\n।]+/iu)) {
     seg = clean(seg);
     if (!seg || LEAD_IN.some((r) => r.test(seg)) && !/\d/.test(seg)) continue;
     for (let prev = ''; prev !== seg; ) { prev = seg; seg = clean(seg.replace(PREFIX, '')); }
@@ -82,7 +82,7 @@ export function parseAddress(raw: string, asked: boolean | 'landmark' = false): 
     const city = CITIES[seg.toLowerCase()];
     if (city) { out.city = city; continue; }
     if (NOISE.test(seg)) continue;
-    if (CHATTER.test(seg) && !(PLACE.test(seg) && /\d/.test(seg))) continue;
+    if (CHATTER.test(seg) && (!(PLACE.test(seg) && /\d/.test(seg)) || /\bnot\b|\bnahi\b|नहीं/iu.test(seg))) continue;
     const signal = PLACE.test(seg) || /\d/.test(seg);
     if (!started && !signal && !(expecting && out.pincode && seg.split(' ').length <= 6)) continue;
     started = true;

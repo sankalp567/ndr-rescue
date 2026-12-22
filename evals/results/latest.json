@@ -1,5 +1,5 @@
 {
- "total": 511,
+ "total": 551,
  "llm": null,
  "sets": [
   {
@@ -27,21 +27,27 @@
    "first": 31
   },
   {
+   "name": "Harder chats, round 4",
+   "passed": 39,
+   "total": 40,
+   "first": 35
+  },
+  {
    "name": "Harder chats, held out",
-   "passed": 51,
+   "passed": 52,
    "total": 52,
    "first": 51
   }
  ],
  "failures": [
   {
-   "set": "hard: held out",
+   "set": "hard: round 4",
    "lang": "en",
    "turns": [
-    "I am out of station till tuesday. Wednesday evening?",
-    "ok confirm"
+    "Its 4th floor not 3rd. House 21, 4th floor, Hill Road, 400021",
+    "yes"
    ],
-   "wrong": "wanted 2026-12-23 evening (status REATTEMPT_SCHEDULED, slot {\"date\":\"2026-12-22\",\"slot\":\"evening\"}, address 108, Civil Lines / - / 400013, COD, opted out false)"
+   "wrong": "wanted House 21, 4th floor, Hill Road / - / 400021 (status NDR, slot null, address 4th floor, Hill Road / - / 400021, COD, opted out false)"
   }
  ]
 }

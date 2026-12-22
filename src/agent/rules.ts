@@ -56,7 +56,17 @@ function wantedDays(text: string): DayRef[] {
     if (day >= 1 && day <= 31) all.push({ at: m.index!, end: m.index! + m[0].length, value: { kind: 'monthday', day, ...(name ? { month: MONTHS.indexOf(name) + 1 } : {}) } });
   }
   all.sort((a, b) => a.at - b.at);
+  const near = (i: number) => {
+    const h = all[i]!, from = all[i - 1]?.end ?? 0, to = all[i + 1]?.at ?? text.length;
+    const before = text.slice(from, h.at).split(/[.;!?।\n]|,/).at(-1)!, after = text.slice(h.end, to).split(/[.;!?।\n]|,/)[0]!;
+    return { before, after };
+  };
+  /** "kal office hai, parso aa jana": a day with a request or a time beats a day that is only explained. */
+  const asked = all.map((_, i) => { const { before, after } = near(i); return REQUEST.test(`${before} ${after}`) || SLOT_WORDS.some(([re]) => re.test(after)); });
+  const busy = all.map((_, i) => { const { before, after } = near(i); return /\b(?:till|until|busy)\s*$/iu.test(before) || /^\s*(?:ko\s+|को\s+)?(?:tak\b|office|busy|travel\w*|meeting|bahar|kaam|shaadi|तक|ऑफिस|बाहर|काम|ஆபீஸ்|வேலை|வெளியூர்|வரை)/iu.test(after); });
   return all.filter((h, i) => {
+    if (busy[i]) return false;
+    if (all.length > 1 && !asked[i] && asked.some((a, j) => a && j !== i && !busy[j])) return false;
     if (all[i + 1] && CORRECTION.test(text.slice(h.end, all[i + 1]!.at))) return false;
     const stop = (from: number, to: number, last: boolean) => {
       const part = text.slice(from, to);
@@ -91,6 +101,8 @@ function wantedSlot(text: string): Slot | null {
       return from < 12 ? 'morning' : from < 16 ? 'afternoon' : 'evening';
     }
   }
+  const then = text.match(/\b(?:till|until)\s+(\d{1,2})\b|\b(\d{1,2})\s*(?:baje\s*)?tak\b|(\d{1,2})\s*(?:बजे\s*)?तक/iu);
+  if (then && /\bafter (?:that|then)\b|\buske baad\b|उसके बाद/iu.test(text)) { const h = Number(then[1] ?? then[2] ?? then[3]); return h >= 9 && h < 12 ? 'morning' : h === 12 || h < 4 ? 'afternoon' : 'evening'; }
   const t = text.match(/(before|by|till|until)?\s*(?<!\d)(\d{1,2})(?:[:.]\d{2})?\s*(am|pm|a\.m\.?|p\.m\.?|baje|bje|बजे|மணி|o'?clock)/iu) ?? text.match(/(before|after|around|by)\s+(\d{1,2})(?!\d|\s*(?:days?|din|st|nd|rd|th))()/iu);
   if (!t) return null;
   let h = Number(t[2]);
@@ -104,11 +116,18 @@ function wantedSlot(text: string): Slot | null {
 const ORDER_WORD = String.raw`(?:it|this|that|order|parcel|package|delivery|product|item|courier)`;
 /** Legal rule: someone who asks us to stop messaging is opted out. "Stop wasting my time" is anger, not an opt-out. */
 const OPT_OUT = [
-  /^\W*(?:please|pls|plz|just|ok|i said)?\s*stop\s*(?:it|now|please|pls|this|all|karo|kar do)?\W*$/iu,
+  /^\W*(?:please|pls|plz|just|ok|i said)?\s*(?:stop\W*)+(?:it|now|please|pls|this|all|karo|kar do)?\W*$/iu,
   /^\W*(?:स्टॉप|स्टाप|ஸ்டாப்|நிறுத்து\S*)\W*$/iu,
-  /\b(?:stop|quit)\s+(?:\w+\s+){0,3}?(?:messag\w*|msgs?|text\w*|send\w*|contact\w*|call\w*|whats\s?app\w*|spam\w*|updates?|notifications?|bhej\w*)/iu,
+  /\b(?:stop|quit|cease)\s+(?:\w+\s+){0,3}?(?:messag\w*|msgs?|text\w*|send\w*|contact\w*|call\w*|whats\s?app\w*|spam\w*|updates?|notifications?|bhej\w*)/iu,
   /\b(?:unsubscribe|opt(?:ing|ed)?[\s-]?(?:me\s+)?out)\b/iu,
-  /\b(?:don'?t|do not|never|no more)\s+(?:\w+\s+){0,2}?(?:messag\w*|msgs?|text\w*|contact|call|whats\s?app|ping|disturb)\b/iu,
+  /\b(?:don'?t|do not|no more)\s+(?:\w+\s+){0,2}?(?:messag\w*|msgs?|text\w*|contact|whats\s?app|ping|disturb)\b/iu,
+  /(?:^|[.,!]\s*|\bplease\s+)never\s+(?:\w+\s+)?(?:message|msg|text|contact|whats\s?app)\b/iu, /\b(?:don'?t|do not|never)\s+call\s+(?:me\s+)?(?:again|anymore|any more|back)\b/iu,
+  /\b(?:don'?t|do not)\s+(?:want|need|wish|like)\b.{0,20}\b(?:messages?|msgs?|texts?|updates|notifications)\b/iu,
+  /\b(?:take|remove|delete|drop|block)\s+(?:me|my (?:number|no|contact|details)|this number)\b.{0,30}?(?:\b(?:off|from|out)\b|$)/iu, /\bleave me alone\b/iu,
+  /\b(?:mera|meri|humara|hamara|ye|yeh)\s+(?:number|no|contact)\s+(?:\w+\s+)?(?:hata|delete|remove|nikal|block)\w*/iu, /\bnumber\s+(?:hata|delete kar|nikal)\w*/iu,
+  /\b(?:messages?|msgs?|sms)\s+(?:nahi+n?|nhi|nai)\s+(?:chahiye|chaiye|chahie)\b/iu, /\b(?:contact|sampark)\s+(?:mat|nahi|na|band)\s*(?:kar\w*|kij\w*)?/iu,
+  /(?:नंबर|नम्बर)\s*(?:को\s*)?(?:हटा|मिटा|डिलीट|निकाल)/u, /(?:मैसेज|मेसेज|संदेश)\s*नहीं\s*चाहिए/u, /संपर्क\s*(?:मत|न |ना |बंद)/u,
+  /(?:நம்பர்|நம்பரை|எண்ணை)\s*(?:நீக்கு|எடுத்து|அழி)/u, /(?:தொடர்பு|தொடர்பு கொள்)\S*\s*(?:கொள்ளாதீ|வேண்டாம்|கொள்ள வேண்டாம்)/u,
   /\b(?:remove|delete)\s+(?:my|this)\s+(?:number|no\b|contact)/iu,
   /\b(?:messages?|msgs?|sms|whats\s?app|text)\s*(?:bhejna\s*|karna\s*|ko\s*)?(?:band|bandh|bnd|stop|mat)\b/iu,
   /(?:मैसेज|मेसेज|संदेश|मेसेज)\s*(?:भेजना\s*|करना\s*)?(?:बंद|मत|न |ना |नहीं भेज)/u, /(?:बंद|मत)\s*(?:करो|कीजिए|कर दो|भेजो)\s*(?:मैसेज|मेसेज|संदेश)/u,
