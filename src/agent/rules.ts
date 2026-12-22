@@ -1,5 +1,6 @@
 import type { DayRef, Slot, Weekday } from '../time.ts';
 import { parseAddress } from './address.ts';
+import { maybeStop, wantsNoMessages } from './optout.ts';
 import { detectLang, fixTypos, normalise, words } from './text.ts';
 import { findTopic, ONLY_ASKING } from './topics.ts';
 import { hasAddress, type Intent, type Reading } from './types.ts';
@@ -18,9 +19,9 @@ const DAYS: [RegExp, DayRef][] = [
   [words('in (?:2|two) days', '(?:2|two|do) (?:days?|din) (?:later|baad|ke baad)', '(?:2|दो) दिन (?:बाद|के बाद)'), { kind: 'offset', days: 2 }],
   ...([
     ['sun', ['sunday', 'ravivaa?r', 'itwaa?r', 'रविवार', 'इतवार', 'ஞாயிறு', 'ஞாயிற்று']], ['mon', ['monday', 'som[vw]aa?r', 'सोमवार', 'திங்கள்', 'திங்கட்']],
-    ['tue', ['tuesday', 'mangal[vw]aa?r', 'मंगलवार', 'செவ்வாய்']], ['wed', ['wednesday', 'budh[vw]aa?r', 'बुधवार', 'புதன்']],
-    ['thu', ['thursday', 'guru[vw]aa?r', 'गुरुवार', 'गुरूवार', 'बृहस्पतिवार', 'வியாழன்', 'வியாழ']], ['fri', ['friday', 'shukra?[vw]aa?r', 'शुक्रवार', 'வெள்ளி']],
-    ['sat', ['saturday', 'shani[vw]aa?r', 'शनिवार', 'சனி']],
+    ['tue', ['tuesday', 'tues?', 'mangal(?=\\s+ko)', 'mangal[vw]aa?r', 'मंगलवार', 'செவ்வாய்']], ['wed', ['wednesday', 'wed', 'budh[vw]aa?r', 'बुधवार', 'புதன்']],
+    ['thu', ['thursday', 'thur?s?', 'guru[vw]aa?r', 'गुरुवार', 'गुरूवार', 'बृहस्पतिवार', 'வியாழன்', 'வியாழ']], ['fri', ['friday', 'fri', 'shukra?[vw]aa?r', 'शुक्रवार', 'வெள்ளி']],
+    ['sat', ['saturday', 'sat', 'shani[vw]aa?r', 'शनिवार', 'சனி']],
   ] as [Weekday, string[]][]).map(([day, list]): [RegExp, DayRef] => [words(...list), { kind: 'weekday', day }]),
 ];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -73,11 +74,12 @@ function wantedDays(text: string): DayRef[] {
       const cuts = part.split(/[,.;!?।\n]|\s(?:but|and|aur|lekin|par|और|लेकिन)\s/iu);
       return last ? cuts.at(-1)! : cuts[0]!;
     };
-    const after = stop(h.end, all[i + 1]?.at ?? text.length, false);
+    // "kal subah nahi, shaam ko": the no is about the morning, not about tomorrow.
+    const after = SLOT_WORDS.reduce((t, [re]) => t.replace(new RegExp(`${re.source}\\s*(?:ko\\s+|को\\s+|mein\\s+)?(?:nahi+n?|nai|mat|not|नहीं|मत|வேண்டாம்)`, 'iu'), ' '), stop(h.end, all[i + 1]?.at ?? text.length, false));
     // "आज नहीं कल सुबह": a no right after the previous day belongs to that day, not to this one.
     const said = stop(all[i - 1]?.end ?? 0, h.at, true), fix = said.match(CORRECTION);
     const before = fix ? said.slice(fix.index! + fix[0].length) : said.replace(i ? /^\s*(?:ko|को|ku)?\s*(?:nahi+n?|nai|not|नहीं|வேண்டாம்|vendaa?m)/iu : /^$/, ''); // the "no" in "no wait" isn't about this day
-    if (/^\s*(?:ko|को|ku)?\s*(?:nahi+n?|nai|mat|not|नहीं|मत|வேண்டாம்|vendaa?m)/iu.test(after)) return false;
+    if (/^\s*(?:ko|को|ku)?\s*(?:nahi+n?|nai|mat|not|nope|no way|नहीं|मत|வேண்டாம்|vendaa?m)/iu.test(after)) return false;
     if (/(?:\bnot|n't|\bdont|\bdo not|\bnever)\s+(?:\w+\s+){0,2}$/iu.test(before) && !/\bwhy\s+(?:not|don)/i.test(before)) return false;
     if (REQUEST.test(after)) return true;
     if (NEG.test(after) || PAST.test(after)) return false;
@@ -87,7 +89,7 @@ function wantedDays(text: string): DayRef[] {
 }
 
 function wantedSlot(text: string): Slot | null {
-  const found = hits(text, SLOT_WORDS).filter((h) => !/^\s*(?:ko|mein|me|को|में)?\s*(?:nahi|nahin|mat|नहीं|मत|not|வேண்டாம்)/iu.test(text.slice(h.end)) && !/\bnot\s+(?:in the\s+)?$/i.test(text.slice(0, h.at)));
+  const found = hits(text, SLOT_WORDS).filter((h) => !/^\s*(?:slots?\s+)?(?:is|are|will be|would be)?\s*(?:bad|busy|difficult|not|no good|impossible|mushkil|won'?t|doesn'?t|isn'?t|can'?t)\b/iu.test(text.slice(h.end)) && !/^\s*(?:ko|mein|me|को|में)?\s*(?:nahi|nahin|mat|नहीं|मत|not|வேண்டாம்)/iu.test(text.slice(h.end)) && !/\bnot\s+(?:in the\s+)?$/i.test(text.slice(0, h.at)));
   const last = found.findLastIndex((h, i) => i > 0 && CORRECTION.test(text.slice(found[i - 1]!.end, h.at)));
   if (last > 0) return found[last]!.value;
   if (found.length) return found.at(-1)!.value === 'evening' && /tonight/i.test(text) ? 'evening' : found[0]!.value;
@@ -114,25 +116,6 @@ function wantedSlot(text: string): Slot | null {
 }
 
 const ORDER_WORD = String.raw`(?:it|this|that|order|parcel|package|delivery|product|item|courier)`;
-/** Legal rule: someone who asks us to stop messaging is opted out. "Stop wasting my time" is anger, not an opt-out. */
-const OPT_OUT = [
-  /^\W*(?:please|pls|plz|just|ok|i said)?\s*(?:stop\W*)+(?:it|now|please|pls|this|all|karo|kar do)?\W*$/iu,
-  /^\W*(?:स्टॉप|स्टाप|ஸ்டாப்|நிறுத்து\S*)\W*$/iu,
-  /\b(?:stop|quit|cease)\s+(?:\w+\s+){0,3}?(?:messag\w*|msgs?|text\w*|send\w*|contact\w*|call\w*|whats\s?app\w*|spam\w*|updates?|notifications?|bhej\w*)/iu,
-  /\b(?:unsubscribe|opt(?:ing|ed)?[\s-]?(?:me\s+)?out)\b/iu,
-  /\b(?:don'?t|do not|no more)\s+(?:\w+\s+){0,2}?(?:messag\w*|msgs?|text\w*|contact|whats\s?app|ping|disturb)\b/iu,
-  /(?:^|[.,!]\s*|\bplease\s+)never\s+(?:\w+\s+)?(?:message|msg|text|contact|whats\s?app)\b/iu, /\b(?:don'?t|do not|never)\s+call\s+(?:me\s+)?(?:again|anymore|any more|back)\b/iu,
-  /\b(?:don'?t|do not)\s+(?:want|need|wish|like)\b.{0,20}\b(?:messages?|msgs?|texts?|updates|notifications)\b/iu,
-  /\b(?:take|remove|delete|drop|block)\s+(?:me|my (?:number|no|contact|details)|this number)\b.{0,30}?(?:\b(?:off|from|out)\b|$)/iu, /\bleave me alone\b/iu,
-  /\b(?:mera|meri|humara|hamara|ye|yeh)\s+(?:number|no|contact)\s+(?:\w+\s+)?(?:hata|delete|remove|nikal|block)\w*/iu, /\bnumber\s+(?:hata|delete kar|nikal)\w*/iu,
-  /\b(?:messages?|msgs?|sms)\s+(?:nahi+n?|nhi|nai)\s+(?:chahiye|chaiye|chahie)\b/iu, /\b(?:contact|sampark)\s+(?:mat|nahi|na|band)\s*(?:kar\w*|kij\w*)?/iu,
-  /(?:नंबर|नम्बर)\s*(?:को\s*)?(?:हटा|मिटा|डिलीट|निकाल)/u, /(?:मैसेज|मेसेज|संदेश)\s*नहीं\s*चाहिए/u, /संपर्क\s*(?:मत|न |ना |बंद)/u,
-  /(?:நம்பர்|நம்பரை|எண்ணை)\s*(?:நீக்கு|எடுத்து|அழி)/u, /(?:தொடர்பு|தொடர்பு கொள்)\S*\s*(?:கொள்ளாதீ|வேண்டாம்|கொள்ள வேண்டாம்)/u,
-  /\b(?:remove|delete)\s+(?:my|this)\s+(?:number|no\b|contact)/iu,
-  /\b(?:messages?|msgs?|sms|whats\s?app|text)\s*(?:bhejna\s*|karna\s*|ko\s*)?(?:band|bandh|bnd|stop|mat)\b/iu,
-  /(?:मैसेज|मेसेज|संदेश|मेसेज)\s*(?:भेजना\s*|करना\s*)?(?:बंद|मत|न |ना |नहीं भेज)/u, /(?:बंद|मत)\s*(?:करो|कीजिए|कर दो|भेजो)\s*(?:मैसेज|मेसेज|संदेश)/u,
-  /(?:மெசேஜ்|செய்தி|மெசேஜ)\S*\s*(?:\S+\s+)?(?:அனுப்பாதீ|அனுப்ப வேண்டாம்|வேண்டாம்|நிறுத்து|பண்ணாதீ)/u, /\bmessages?\s+(?:anupp?a|pann?a)\s*(?:(?:d|t|dh|th)(?:ee?|i)ng?a|vendaa?m)/iu,
-];
 const ABUSE = words('useless', 'idiots?', 'stupid', 'morons?', 'fools?', 'shut up', 'go to hell', 'hell', 'fuck\\w*', 'f\\*+k?', 'bloody', 'bastards?', 'bullshit', 'shit', 'assholes?', 'pathetic', 'worst', 'rubbish', 'nonsense', 'frauds?', 'cheats?', 'thie(?:f|ves)', 'scam(?:mers?)?', 'wast(?:e|ing) my time', 'bekaa?r', 'bakwaa?s', 'pagal', 'dimaa?g', 'chutiy\\w*', 'madarch\\w*', 'bh?ench\\w*', 'bhosd\\w*', 'gaa?ndu?', 'saa?l[ae]', 'kutt[ae]', 'harami\\w*', 'kamin[ae]', 'gadh[ae]', 'chor', 'pareshan mat', 'baa?r baa?r (?:message|msg|call)',
   'बेकार', 'पागल', 'दिमाग', 'परेशान मत', 'बकवास', 'साले', 'कुत्ते', 'कमीने', 'हरामी', 'चोर', 'गधे', 'मूर्ख', 'चूतिया', 'பயனற்ற', 'தொல்லை', 'முட்டாள்', 'போடா', 'நாயே', 'திருட', 'மோசமான', 'waste fellows?', 'thollai', 'muttal');
 
@@ -151,7 +134,7 @@ const CANCEL = [
 const NOT_CANCEL = /(?:don'?t|do not|not|never)\s+(?:want to\s+)?(?:cancel|return)|cancel\s*(?:mat|nahi|na)\b|(?:रद्द|कैंसल|कैंसिल|वापस)\s*(?:मत|नहीं|ना)|ரத்து\s*(?:செய்ய\s*)?(?:வேண்டாம்|செய்யாதீ)/iu;
 const WANT = [/\b(?:i\s+)?(?:do\s+)?(?:still\s+)?(?:want|need)\s+(?:it|this|the|my|to receive)/iu, /\bchahiye\b|\bchaiye\b/iu, /चाहिए/u, /வேண்டும்|வேணும்/u, /\bvenum\b|\bvendum\b/iu, /\b(?:re-?)?(?:deliver|schedule|attempt)\w*\b/iu, /\b(?:send|bring)\s+(?:it|again|the)/iu, /\bbhej\s?(?:do|dena|dijiye)\b|भेज\s*(?:दो|दीजिए|देना)/iu, /அனுப்புங்க/u];
 
-const YES = words('yes', 'yeah', 'yep', 'yup', 'ya', 'y', 'ok(?:ay|ie)?', 'k', 'correct', 'right', 'sure', 'confirm(?:ed)?', 'perfect', 'go ahead', 'fine', 'done', 'agreed?', 'haa?n?', 'ha+', 'ji', 'sahi', 'theek', 'thik', 'bilkul', 'kar do', 'kardo', 'pakka', 'हां', 'हाँ', 'जी', 'सही', 'ठीक', 'बिल्कुल', 'कर दो', 'कर दीजिए', 'ஆம்', 'ஆமா', 'சரி', 'aamaa?m?', 'amaa?m?', 'seri', 'sari');
+const YES = words('yes', 'yeah', 'yep', 'yup', 'ya', 'y', 'ok(?:ay|ie)?', 'k', 'correct', 'right', 'sure', 'confirm(?:ed)?', 'perfect', 'great', 'sounds good', 'works', 'works for me', 'that works', 'alright', 'absolutely', 'of course', 'go for it', 'please do', 'go ahead', 'fine', 'done', 'agreed?', 'haa?n?', 'ha+', 'ji', 'sahi', 'theek', 'thik', 'bilkul', 'kar do', 'kardo', 'pakka', 'हां', 'हाँ', 'जी', 'सही', 'ठीक', 'बिल्कुल', 'कर दो', 'कर दीजिए', 'ஆம்', 'ஆமா', 'சரி', 'aamaa?m?', 'amaa?m?', 'seri', 'sari');
 const NO = [words('no', 'nope', 'nah', 'wrong', 'incorrect', 'not (?:correct|right|ok|okay|sure)', 'nahi+n?', 'nai', 'galat', 'नहीं', 'गलत', 'இல்லை', 'தவறு', 'illa+i?', 'thappu')];
 const HUMAN = [/\b(?:talk|speak|connect|transfer)\w*\s+(?:me\s+)?(?:to|with)\s+(?:an?\s+|your\s+)?(?:human|agent|person|someone|manager|executive|representative|support|real|supervisor)/iu, /\b(?:human|real person|customer (?:care|support|service)|call (?:me|back)|supervisor|manager)\b/iu, /\bkisi\s+(?:se|insaan)\b.*\bbaa?t\b|\bbaa?t\s+kara/iu, /किसी से बात|कस्टमर केयर|फोन करो|कॉल करो|बात कराओ|बात कर(?:ना|वा)/u, /பேச வேண்டும்|கால் பண்ணு|வாடிக்கையாளர் சேவை|யாரிடமாவது/u];
 /** "I already got it" or "I already paid": only a person can check that. */
@@ -171,7 +154,7 @@ export function readRules(raw: string, ctx: ReadContext = {}): Reading {
   const has = new Set<Intent>();
   const r: Reading = { intents: has, lang: detectLang(raw), day: null, slot: null, address: {}, source: 'rules' };
 
-  if (any(OPT_OUT, s)) { has.add('opt_out'); return r; }
+  if (wantsNoMessages(s)) { has.add('opt_out'); return r; }
   r.address = parseAddress(typed, ctx.expectingAddress);
   if (hasAddress(r.address)) has.add('address');
 
@@ -205,6 +188,7 @@ export function readRules(raw: string, ctx: ReadContext = {}): Reading {
   }
   if (/\b(?:no|without)\s+landmark|landmark\s+(?:nahi|nahin|none|no)\b|लैंडमार्क\s+नहीं|லேண்ட்மார்க்\s+இல்லை/iu.test(s)) has.add('no_landmark');
   // An address or a clear day settles what the message is about.
+  r.maybeStop = maybeStop(s);
   r.question = /[?？]\s*$/.test(s) || /^(?:can|could|will|would|is|are|do|does|did|how|why|what|where|when|which|who|kya|kaise|kyun?|kab|kahan?)\b/iu.test(s) || /^(?:क्या|कैसे|क्यों|कब|कहां|कौन)/u.test(s) || /(?:எப்படி|ஏன்|என்ன|எப்போ|எங்கே)/u.test(s);
   r.topic = hasAddress(r.address) ? null : findTopic(s);
   if (r.topic && ONLY_ASKING.includes(r.topic)) for (const i of ['cancel', 'prepaid', 'want', 'ask_amount', 'human'] as const) if (!(i === 'cancel' && /^\W*(?:ok|please|just)?\s*(?:cancel|return)\b/iu.test(s))) has.delete(i);

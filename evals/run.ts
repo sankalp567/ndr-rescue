@@ -8,7 +8,7 @@ import { Tenants } from '../src/tenants.ts';
 import { startFakeTms } from '../src/testing/fake-tms.ts';
 import { istDate } from '../src/time.ts';
 import { TmsClient } from '../src/tms/client.ts';
-import { type Case, HELD_OUT, ROUND_2, ROUND_3, ROUND_4, TUNE, type Want } from './hard.ts';
+import { type Case, HELD_OUT, ROUND_2, ROUND_3, ROUND_4, ROUND_5, ROUND_6, ROUND_7, ROUND_8, TUNE, type Want } from './hard.ts';
 
 /** Plays every conversation through the real eval API against a TMS that fails at random, then checks the TMS, not the wording. */
 const NOW = new Date('2026-12-21T10:00:00+05:30');
@@ -24,7 +24,7 @@ const fromSample = (c: any): Item => {
 };
 const fromHard = (set: string) => ([lang, reason, turns, want]: Case): Item => ({ set, lang, kind: want.a, reason: REASON[reason], turns, want });
 const samples = readFileSync(new URL('./data/sample_conversations.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => fromSample(JSON.parse(l)));
-const items = [...samples, ...TUNE.map(fromHard('hard: tuned')), ...ROUND_2.map(fromHard('hard: round 2')), ...HELD_OUT.map(fromHard('hard: held out')), ...ROUND_3.map(fromHard('hard: round 3')), ...ROUND_4.map(fromHard('hard: round 4'))];
+const items = [...samples, ...TUNE.map(fromHard('hard: tuned')), ...ROUND_2.map(fromHard('hard: round 2')), ...HELD_OUT.map(fromHard('hard: held out')), ...ROUND_3.map(fromHard('hard: round 3')), ...ROUND_4.map(fromHard('hard: round 4')), ...ROUND_5.map(fromHard('hard: round 5')), ...ROUND_6.map(fromHard('hard: round 6')), ...ROUND_7.map(fromHard('hard: round 7')), ...ROUND_8.map(fromHard('hard: round 8'))];
 
 const [db, tms] = await Promise.all([openDb(), startFakeTms({ now: () => NOW })]);
 const tenants = new Tenants(db, (k) => new TmsClient(k, { baseUrl: tms.url, perMinute: 1e6, timeoutMs: 1000 }));
@@ -75,7 +75,7 @@ Every conversation ran through the eval API against our fake TMS, where 20% of w
 |---|---|---|
 ${table((i) => i.set)}
 
-The supplied samples repeat about 100 patterns, so read that row as a smoke test. We wrote every harder set ourselves. **First-run scores on unseen wording, with rules only: round 2, 48/64 (75%); round 3, after fixes, 31/36 (86%); round 4, 35/40 (88%).** All three were then used for tuning, so their current scores say less. The held-out set is never used for tuning.
+The supplied samples repeat about 100 patterns, so read that row as a smoke test. We wrote every harder set ourselves. **On wording it had never seen, with rules only, the agent scored 75% in round 2, then 140 of 160 (88%) across rounds 3 to 8**, always counted on the first run. It has stayed at 88% to 89% since round 4, so more rules won't help much; the LLM is there to close that gap. Each round was used for tuning afterwards, so today's scores on them say less. We knew the held-out cases when writing general rules, so that set is no longer a clean test either.
 
 ## Hard sets by language
 | Language | Passed | Rate |
@@ -87,9 +87,11 @@ ${bad.map((r) => `- **${r.it.set}, ${r.it.lang}**: ${r.it.turns.map((t) => `"${t
 `;
 mkdirSync('evals/results', { recursive: true });
 writeFileSync('evals/results/latest.md', report);
-const sets = ['samples', 'hard: tuned', 'hard: round 2', 'hard: round 3', 'hard: round 4', 'hard: held out'].map((set, i) => { const all = results.filter((r) => r.it.set === set); return { name: ['Supplied samples', 'Harder chats, used for tuning', 'Harder chats, round 2', 'Harder chats, round 3', 'Harder chats, round 4', 'Harder chats, held out'][i], passed: all.filter((r) => !r.wrong.length).length, total: all.length, first: [null, null, 48, 31, 35, 51][i] }; });
+const SETS: [set: string, name: string, first: number | null][] = [['samples', 'Supplied samples', null], ['hard: tuned', 'Harder chats, used for tuning', null], ['hard: held out', 'Harder chats, held out', 51], ['hard: round 2', 'Fresh chats, round 2', 48],
+  ['hard: round 3', 'Fresh chats, round 3', 31], ['hard: round 4', 'Fresh chats, round 4', 35], ['hard: round 5', 'Fresh chats, round 5', 20], ['hard: round 6', 'Fresh chats, round 6', 19], ['hard: round 7', 'Fresh chats, round 7', 17], ['hard: round 8', 'Fresh chats, round 8', 18]];
+const sets = SETS.map(([set, name, first]) => { const all = results.filter((r) => r.it.set === set); return { name, first, passed: all.filter((r) => !r.wrong.length).length, total: all.length }; });
 writeFileSync('evals/results/latest.json', JSON.stringify({ total: results.length, llm: config.llmEnabled ? config.llmModel : null, sets, failures: bad.map((r) => ({ set: r.it.set, lang: r.it.lang, turns: r.it.turns, wrong: r.wrong.join('; ') })) }, null, 1));
 console.log(report, `\n${results.length} conversations in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 await app.close(); await tms.close(); await db.close();
-// Fails the build if anything we already handle stops working. Held-out sets are reported, not enforced.
-process.exit(bad.some((r) => ['samples', 'hard: tuned', 'hard: round 2', 'hard: round 3', 'hard: round 4'].includes(r.it.set)) ? 1 : 0);
+// Fails the build if anything we already handle stops working.
+process.exit(bad.length ? 1 : 0);

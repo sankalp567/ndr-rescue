@@ -1,53 +1,67 @@
 {
- "total": 551,
+ "total": 635,
  "llm": null,
  "sets": [
   {
    "name": "Supplied samples",
+   "first": null,
    "passed": 300,
-   "total": 300,
-   "first": null
+   "total": 300
   },
   {
    "name": "Harder chats, used for tuning",
+   "first": null,
    "passed": 59,
-   "total": 59,
-   "first": null
-  },
-  {
-   "name": "Harder chats, round 2",
-   "passed": 64,
-   "total": 64,
-   "first": 48
-  },
-  {
-   "name": "Harder chats, round 3",
-   "passed": 36,
-   "total": 36,
-   "first": 31
-  },
-  {
-   "name": "Harder chats, round 4",
-   "passed": 39,
-   "total": 40,
-   "first": 35
+   "total": 59
   },
   {
    "name": "Harder chats, held out",
+   "first": 51,
    "passed": 52,
-   "total": 52,
-   "first": 51
+   "total": 52
+  },
+  {
+   "name": "Fresh chats, round 2",
+   "first": 48,
+   "passed": 64,
+   "total": 64
+  },
+  {
+   "name": "Fresh chats, round 3",
+   "first": 31,
+   "passed": 36,
+   "total": 36
+  },
+  {
+   "name": "Fresh chats, round 4",
+   "first": 35,
+   "passed": 40,
+   "total": 40
+  },
+  {
+   "name": "Fresh chats, round 5",
+   "first": 20,
+   "passed": 22,
+   "total": 22
+  },
+  {
+   "name": "Fresh chats, round 6",
+   "first": 19,
+   "passed": 22,
+   "total": 22
+  },
+  {
+   "name": "Fresh chats, round 7",
+   "first": 17,
+   "passed": 20,
+   "total": 20
+  },
+  {
+   "name": "Fresh chats, round 8",
+   "first": 18,
+   "passed": 20,
+   "total": 20
   }
  ],
- "failures": [
-  {
-   "set": "hard: round 4",
-   "lang": "en",
-   "turns": [
-    "Its 4th floor not 3rd. House 21, 4th floor, Hill Road, 400021",
-    "yes"
-   ],
-   "wrong": "wanted House 21, 4th floor, Hill Road / - / 400021 (status NDR, slot null, address 4th floor, Hill Road / - / 400021, COD, opted out false)"
-  }
- ]
+ "failures": []
 }

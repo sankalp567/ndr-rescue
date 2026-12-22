@@ -104,6 +104,14 @@ test('a customer who needs longer is offered a way out, not the same reply again
   expect(t.row.needs_ops).toBe(true);
   expect(t.ship.status).toBe('RTO_CONFIRMED');
 });
+test('someone who sounds fed up is always told how to stop, even if we are not sure', async () => {
+  for (const [lang, text] of [['en', 'so annoying, you people keep sending things'], ['en', 'stop wasting my time'], ['hinglish', 'Pagal ho kya, baar baar message kyun'], ['hi', 'तुम लोग बेकार हो, परेशान मत करो।'], ['ta', 'நீங்கள் பயனற்றவர்கள், தொல்லை செய்யாதீர்கள்.']] as const) {
+    const t = await talk('CUSTOMER_NOT_REACHABLE', lang === 'hinglish' ? 'hi' : lang, [text]);
+    expect(t.replies[0], text).toContain('STOP');
+    expect(t.ship.opted_out).toBe(false);
+    expect((await talk('CUSTOMER_NOT_REACHABLE', 'en', [text, 'STOP'])).ship.opted_out).toBe(true);
+  }
+});
 test('small replies are understood in context', async () => {
   const city = await talk('ADDRESS_ISSUE', 'en', ['12 MG Road', 'Pune', '411021', 'yes']);
   expect(city.replies[1]).not.toMatch(/didn't understand/);

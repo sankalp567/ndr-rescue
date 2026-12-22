@@ -20,6 +20,8 @@ export interface Reading {
   topic?: Topic | null;
   /** It reads like a question, whether or not we know the answer. */
   question?: boolean;
+  /** Sounds fed up with messages, but we aren't sure: the reply repeats how to opt out. */
+  maybeStop?: boolean;
   /** Only the LLM thinks this is about a return, so it can't count as insisting on one. */
   unsure?: boolean;
   source: 'rules' | 'llm' | 'keypad';

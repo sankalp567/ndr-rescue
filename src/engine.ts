@@ -120,6 +120,7 @@ export class Engine {
     if (!llm) return rules;
     llm.lang ??= rules.lang;
     llm.question = rules.question;
+    llm.maybeStop = rules.maybeStop;
     // The LLM may add understanding, but it may not turn a clear no into a yes, or decide a return on its own.
     if (rules.intents.has('deny') && !rules.intents.has('confirm')) llm.intents.delete('confirm');
     llm.unsure = !['cancel', 'not_ordered'].some((i) => rules.intents.has(i as 'cancel'));
@@ -171,6 +172,7 @@ export class Engine {
       c.status = step.status ?? (c.status === 'closed' ? 'active' : c.status);
       if (step.ops) await this.flag(c, step.ops);
       if (step.note) await event('customer_said', { topic: step.note });
+      if (reading.maybeStop && !step.writes.length) step.say.push({ key: 'stop_hint' });
       if (!step.writes.length) return [...out, ...(await this.finish(c, [step.say]))].slice(-3);
       return [...out, ...(await this.act(c, step, msg!.id, reading, deadline))];
   }
