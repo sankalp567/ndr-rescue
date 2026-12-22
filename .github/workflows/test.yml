@@ -7,7 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:18
@@ -32,3 +32,9 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
       - name: Conversations against a failing TMS
         run: npm run eval
+      - name: Random customers
+        run: npx tsx evals/fuzz.ts 1500
+      - name: Random customers with an LLM that answers wrongly
+        run: npx tsx evals/fuzz.ts 1500 1 bad-llm
+      - name: Customers, staff and calls colliding
+        run: npx tsx evals/race.ts

@@ -49,7 +49,10 @@ The ops console is at `/`. Customer chat is at `/c/<conversation id>`.
 ```bash
 npm test            # unit, failure and API tests
 npm run eval        # 300 samples and our harder set, against a TMS that fails at random
+npx tsx evals/fuzz.ts 1500          # random customers; add a seed and "bad-llm" for an LLM that answers wrongly
+npx tsx evals/race.ts               # customers, staff, calls and reminders colliding
 TMS_KEYS=<sandbox key> npx tsx scripts/live-check.ts   # against the real sandbox
+TMS_KEYS=<sandbox key> npx tsx scripts/load-check.ts   # 15 chats at once on one key
 ```
 
 ## Deploy to Render
@@ -94,7 +97,7 @@ POST /api/eval/conversations                {"awb", "tms_api_key"} → {"convers
 POST /api/eval/conversations/{id}/messages  {"text"}               → {"messages": [{"text"}]}
 ```
 
-- Replies wait for the TMS write to finish, for up to 50 seconds.
+- Replies wait for the TMS write to finish, for up to 85 seconds. That is only needed when many chats share one key: the TMS allows 30 calls a minute, and a chat needs about 3 or 4. In our test, 15 chats started together on one key were all booked within about a minute.
 - **Opt-out differs here on purpose.** For real customers, STOP blocks the phone number across all shipments. Sandbox NDRs all share one phone number, so in test chats STOP blocks only that shipment.
 
 ## Voice call

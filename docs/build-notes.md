@@ -17,10 +17,11 @@
 | The voice call was silent at first | Using it in a browser | Browsers load voices late, so the first sentence now waits for them |
 | "Will I be charged if I return it?" started a return, and "nobody came" got no apology | Reading whole conversations instead of only checking the TMS | 19 common questions have approved answers ([`topics.ts`](../src/agent/topics.ts)), and new tests check the replies themselves |
 | "Is this a scam?" was treated as abuse and closed the chat | Same reading | A question gets an answer; only plain abuse closes a chat |
+| 15 chats at once on one TMS key: none booked in time | A load test on the real sandbox | Skip calls we don't need, remember pincodes, and wait for writes to finish: now 15 of 15 |
+| A "yes" meant for something else could confirm an older booking or return | Random customers with an LLM that answers wrongly | A yes counts only if our last message asked for it ([`policy.ts`](../src/agent/policy.ts)) |
+| 16 of 51 ways of saying STOP were missed, then 16 of 30 new ones | A test only for STOP | It looks for meaning instead of phrases ([`optout.ts`](../src/agent/optout.ts)): 29 of 30 on the next new set. If someone only sounds fed up, the reply also tells them how to stop |
 
-**How good is it on wording it has never seen?** With rules only, 75% on the first new set and 86% on the second, after fixes. On 40 new ways of asking a question, it recognised 25 on the first run (63%), before we widened the rules. An unrecognised question is now admitted ("I don't have an answer to that") rather than guessed at. The scores near 100% are on chats we have already worked on. The LLM is there to close that gap.
-
-**Still wrong:** "I am out of station till Tuesday. Wednesday evening?" is read as Tuesday. It is in our held-out set, so we report it instead of tuning for it. The customer still sees the date before confirming.
+**How good is it on wording it has never seen?** With rules only, 75% on the first new set, then 140 of 160 (88%) across six more, always counted on the first run. It has stayed there for three rounds, so more rules won't help much. The LLM is there to close that gap, and it hasn't run with a real key yet. On 40 new ways of asking a question it recognised 25 at first; an unrecognised question is now admitted ("I don't have an answer to that") rather than guessed at. A misread message still can't book anything on its own, because the customer sees the details and has to say yes.
 
 ## Where the product uses AI, and where it doesn't
 | Job | AI? | Why |
@@ -34,8 +35,9 @@
 
 ## How AI was used to build it
 The code, tests and documents were written with Claude Code, directed and approved step by step by the project owner. AI output was checked by:
-- 300 supplied chats and 211 harder ones, scored on the final TMS record rather than the wording
+- 300 supplied chats and 335 harder ones, scored on the final TMS record rather than the wording
 - tests that lose TMS responses, crash mid-write and send two "yes" messages at once
+- thousands of random conversations, including with an LLM that answers wrongly on purpose
 - the full suite on GitHub for every push, on the built-in database and a real Postgres server
 - real runs on the TMS sandbox, and using each screen in a browser
 
