@@ -64,6 +64,12 @@ test('"stop the delivery" clears a booking that was waiting for a yes', () => {
   const r = chat('CUSTOMER_REFUSED', ['cancel it', 'yes', 'deliver tomorrow morning', 'stop the delivery', 'yes']);
   expect(r.writes.map(([a]) => a)).toEqual(['rto']);
 });
+test('a yes counts only if our last message asked for it', () => {
+  // The return was waiting, then a person was asked for. "ok yes" answers that, not the return.
+  const r = chat('CUSTOMER_REFUSED', ['cancel it', 'actually let me talk to a human', 'ok yes']);
+  expect(r.writes).toEqual([]);
+  expect(r.keys.at(-1)).toEqual(['confirm_rto', 'reply_yes']);
+});
 test('saying yes to an open question gets a concrete suggestion', () => {
   expect(chat('CUSTOMER_NOT_REACHABLE', ['yes', 'yes', 'yes']).writes).toEqual([book('2026-12-22', 'morning')]);
 });

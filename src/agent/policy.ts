@@ -21,6 +21,9 @@ export interface State {
   listed?: boolean;
   apologised?: boolean;
   toldLatestDay?: boolean;
+  handedOff?: boolean;
+  /** Our last message ended with "is this correct?". Only then can a yes cause a write. */
+  asked?: boolean;
 }
 export const newState = (reason: string): State => ({
   pending: null, draft: {}, offTopic: 0, unclear: 0, changes: 0,
@@ -62,8 +65,9 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
   const has = (...i: Parameters<Reading['intents']['has']>[0][]) => i.some((x) => r.intents.has(x));
   const say: Line[] = [];
   const topic = r.topic ?? null;
+  const said = (key: Key) => say.some((l) => l.key === key);
   const staff = topic && FOR_STAFF.includes(topic) ? { ops: `asked_${topic}` } : {};
-  const step = (extra: Partial<Step> = {}): Step => ({ state: { ...s, toldLatestDay: s.toldLatestDay || say.some((l) => l.key === 'day_too_far') }, say, writes: [], ...staff, ...(topic === 'complaint' ? { note: topic } : {}), ...extra });
+  const step = (extra: Partial<Step> = {}): Step => ({ state: { ...s, toldLatestDay: s.toldLatestDay || said('day_too_far'), handedOff: s.handedOff || said('handoff'), asked: said('reply_yes') }, say: prev.handedOff ? say.map((l) => (l.key === 'handoff' ? { ...l, key: 'handoff_again' as Key } : l)) : say, writes: [], ...staff, ...(topic === 'complaint' ? { note: topic } : {}), ...extra });
 
   if (has('opt_out')) {
     s.pending = null; s.asking = null; s.draft = {};
@@ -95,8 +99,9 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
   // --- an answer to "is this correct?"
   if (s.pending && !has('discount') && !has('off_topic')) {
     const agreed = !onlyAsked() && (has('confirm') || has('no_landmark')) && !has('deny') || (has('no_landmark') && s.pending.kind === 'change');
+    if (agreed && !prev.asked) return confirm(); // the yes answered something else, so ask properly first
     if (s.pending.kind === 'rto') {
-      if (has('cancel', 'not_ordered') || (agreed && !has('reschedule', 'want', 'address', 'prepaid'))) {
+      if ((has('cancel', 'not_ordered') && prev.asked && !r.unsure) || (agreed && !has('reschedule', 'want', 'address', 'prepaid'))) {
         // Saying it again is insisting: "If they insist, we mark RTO. Don't fight."
         const reason = s.pending.reason;
         s.pending = null; s.asking = null; s.draft = {};

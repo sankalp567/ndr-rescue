@@ -120,6 +120,9 @@ export class Engine {
     if (!llm) return rules;
     llm.lang ??= rules.lang;
     llm.question = rules.question;
+    // The LLM may add understanding, but it may not turn a clear no into a yes, or decide a return on its own.
+    if (rules.intents.has('deny') && !rules.intents.has('confirm')) llm.intents.delete('confirm');
+    llm.unsure = !['cancel', 'not_ordered'].some((i) => rules.intents.has(i as 'cancel'));
     llm.address = rules.address; // addresses are only ever read locally
     if (rules.intents.has('address')) llm.intents.add('address');
     return llm;
@@ -349,7 +352,7 @@ export class Engine {
   /** The agent stays silent from here until the chat is handed back. */
   takeOver = (id: string, by: string) => this.alone(id, async () => {
     const c = await this.opsLoad(id, false);
-    await this.db.q(`update conversations set status = 'human', assignee = $2, needs_ops = false, ops_reason = null where id = $1`, [id, by]);
+    await this.db.q(`update conversations set status = 'human', assignee = $2, needs_ops = false, ops_reason = null, state = state || '{"asked": false}' where id = $1`, [id, by]);
     if (c.status !== 'human' || c.assignee !== by) await this.opsEvent(c, 'taken_over', { by });
   });
   handBack = (id: string, by: string) => this.alone(id, async () => {
@@ -383,7 +386,7 @@ export class Engine {
       throw e;
     }
     await this.opsEvent(c, 'staff_decided', { by, decision, actions: [write.action] });
-    c.state.pending = null; c.state.draft = {};
+    c.state.pending = null; c.state.draft = {}; c.state.asked = false;
     const r = await runDecision(this.db, await this.tenants.client(c.tenant_id), decision, Date.now() + 15_000, c.shipment);
     const lines = await this.settled(c, r);
     c.status = 'human';

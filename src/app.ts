@@ -14,7 +14,9 @@ export const logError = (where: string, e: unknown) => console.error(where, reda
 export function buildApp(o: { db: Db; engine: Engine; tenants: Tenants; intake?: Intake; evalHooks?: boolean; opsPassword?: string; mainKey?: string }) {
   // Behind the host's proxy, trustProxy gives each visitor their own address, so one person's wrong passwords don't lock out everyone.
   // No request logging: URLs and bodies can hold customer data.
-  const app = Fastify({ logger: false, bodyLimit: 32 * 1024, trustProxy: process.env.NODE_ENV === 'production' });
+  const app = Fastify({ logger: false, bodyLimit: 64 * 1024, routerOptions: { ignoreTrailingSlash: true }, trustProxy: process.env.NODE_ENV === 'production' });
+  // JSON sent without a content type, or as text, is still JSON.
+  app.addContentTypeParser(['text/plain', 'application/x-www-form-urlencoded', '*'], { parseAs: 'string' }, (_req, body, done) => { try { done(null, body ? JSON.parse(body as string) : {}); } catch { done(Object.assign(new Error('not JSON'), { statusCode: 400, code: 'INVALID_JSON' })); } });
   app.setErrorHandler((e: any, req, reply) => {
     if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ error: e.code ?? 'bad request' });
     logError(`${req.method} ${req.routeOptions.url}`, e);

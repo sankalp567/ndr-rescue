@@ -20,6 +20,8 @@ export interface Reading {
   topic?: Topic | null;
   /** It reads like a question, whether or not we know the answer. */
   question?: boolean;
+  /** Only the LLM thinks this is about a return, so it can't count as insisting on one. */
+  unsure?: boolean;
   source: 'rules' | 'llm' | 'keypad';
 }
 export interface AddressParts { line1?: string; landmark?: string; city?: string; pincode?: string; badPincode?: string }

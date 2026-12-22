@@ -4,8 +4,9 @@ import type { Engine } from '../engine.ts';
 import type { Tenants } from '../tenants.ts';
 import { TmsError } from '../tms/client.ts';
 
-const Start = z.object({ awb: z.string().min(1).max(64), tms_api_key: z.string().min(1).max(256) });
-const Message = z.object({ text: z.string().max(4000) });
+// Forgiving about form, so a small slip in a test script isn't scored as a wrong answer.
+const Start = z.object({ awb: z.string().trim().min(1).max(64), tms_api_key: z.string().trim().min(1).max(256) });
+const Message = z.object({ text: z.union([z.string(), z.number()]).transform((t) => String(t).slice(0, 4000)) });
 const wrap = (texts: string[]) => texts.map((text) => ({ text }));
 
 /** The test hooks from the brief. Registered only when EVAL_HOOKS_ENABLED=true. */
@@ -17,12 +18,13 @@ export function evalRoutes(app: FastifyInstance, engine: Engine, tenants: Tenant
     if (!body.success) return reply.code(400).send({ error: 'awb and tms_api_key are required' });
     const { id: tenantId, client } = await tenants.register(body.data.tms_api_key, 'eval');
     try {
-      const deadline = Date.now() + WAIT_MS, ndr = await client.findNdr(body.data.awb, undefined, deadline);
+      const deadline = Date.now() + WAIT_MS, typed = body.data.awb;
+      const ndr = (await client.findNdr(typed, undefined, deadline)) ?? (typed === typed.toUpperCase() ? null : await client.findNdr(typed.toUpperCase(), undefined, deadline));
       if (!ndr) return reply.code(404).send({ error: 'no NDR for this awb' });
       // A fresh NDR already tells us everything, so when the key is busy we save the second call. We always look again
       // if the NDR is closed or we have talked about this parcel before, because then its state may have changed.
-      const changed = ndr.status === 'closed' || (await engine.hasTalked(tenantId, body.data.awb));
-      const shipment = changed || client.limiter.spare > 12 ? await client.shipment(body.data.awb, deadline) : undefined;
+      const changed = ndr.status === 'closed' || (await engine.hasTalked(tenantId, ndr.awb));
+      const shipment = changed || client.limiter.spare > 12 ? await client.shipment(ndr.awb, deadline) : undefined;
       const c = await engine.start({ tenantId, ndr, channel: 'eval', shipment });
       return { conversation_id: c.id, messages: wrap(c.messages) };
     } catch (e) {

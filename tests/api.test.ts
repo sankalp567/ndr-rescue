@@ -53,6 +53,19 @@ test('a lost response still ends in one booking, and the customer is told it is 
   expect(c.events('REATTEMPT_SCHEDULED')).toBe(1);
   expect(reply).toContain('Booked');
 });
+test('the test API forgives small slips in how it is called', async () => {
+  const { awb } = tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en' }), payload = { awb, tms_api_key: 'key-1' };
+  for (const r of [{ url: '/api/eval/conversations/', payload }, { url: '/api/eval/conversations', payload: { ...payload, awb: ` ${awb.toLowerCase()} ` } }, { url: '/api/eval/conversations', payload: JSON.stringify(payload), headers: { 'content-type': 'text/plain' } }])
+    expect((await app.inject({ method: 'POST', ...r })).json().conversation_id).toBeTruthy();
+  expect((await app.inject({ method: 'POST', url: '/api/eval/conversations', payload: '{oops', headers: { 'content-type': 'application/json' } })).statusCode).toBe(400);
+});
+test('an LLM that is wrong cannot turn a no into a booking', async () => {
+  const c = await begin();
+  await c.say('tomorrow evening');
+  llmAnswer = { intents: new Set(['confirm']), lang: 'en', day: null, slot: null, address: {}, source: 'llm' };
+  await c.say('no no that does not suit me at all');
+  expect(c.events('REATTEMPT_SCHEDULED')).toBe(0);
+});
 test('odd invisible characters do not break a reply', async () => {
   const c = await begin();
   expect(await c.say('tomorrow\u0000 evening\u0007')).toHaveLength(1);
