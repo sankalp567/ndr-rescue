@@ -1,0 +1,9 @@
+node_modules
+.env
+.data
+dist
+.DS_Store
+*.log
+
+# Client material from the organisers, kept out of the public repo
+*-dellivery_pack_v1/

@@ -1,0 +1,22 @@
+import type { DayRef, Slot } from '../time.ts';
+
+export const LANGS = ['en', 'hinglish', 'hi', 'ta'] as const;
+export type Lang = (typeof LANGS)[number];
+
+export const INTENTS = [
+  'opt_out', 'abuse', 'cancel', 'not_ordered', 'want', 'reschedule', 'address', 'prepaid', 'discount', 'confirm', 'deny',
+  'human', 'ask_who', 'ask_item', 'ask_amount', 'ask_status', 'off_topic', 'thanks', 'greeting', 'anytime', 'no_landmark',
+] as const;
+export type Intent = (typeof INTENTS)[number];
+
+/** What one customer message means. Produced by the rules, the LLM, or both. */
+export interface Reading {
+  intents: Set<Intent>;
+  lang: Lang | null;
+  day: DayRef | null;
+  slot: Slot | null;
+  address: AddressParts;
+  source: 'rules' | 'llm';
+}
+export interface AddressParts { line1?: string; landmark?: string; city?: string; pincode?: string; badPincode?: string }
+export const hasAddress = (a: AddressParts) => Boolean(a.line1 || a.landmark || a.pincode || a.badPincode);

@@ -1,0 +1,32 @@
+{
+ "total": 411,
+ "llm": null,
+ "sets": [
+  {
+   "name": "Supplied samples",
+   "passed": 300,
+   "total": 300
+  },
+  {
+   "name": "Harder chats, used for tuning",
+   "passed": 59,
+   "total": 59
+  },
+  {
+   "name": "Harder chats, held out",
+   "passed": 51,
+   "total": 52
+  }
+ ],
+ "failures": [
+  {
+   "set": "hard: held out",
+   "lang": "en",
+   "turns": [
+    "I am out of station till tuesday. Wednesday evening?",
+    "ok confirm"
+   ],
+   "wrong": "wanted 2026-12-23 evening (status REATTEMPT_SCHEDULED, slot {\"date\":\"2026-12-22\",\"slot\":\"evening\"}, address 108, Civil Lines / - / 400013, COD, opted out false)"
+  }
+ ]
+}
