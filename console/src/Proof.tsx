@@ -48,7 +48,7 @@ function Report() {
   if (!r) return null;
   if (r.missing) return <section><h2>Test report</h2><p>No report yet. Run the eval to create one.</p></section>;
   return <section><h2>Test report</h2><p>{r.total} conversations played against a copy of the TMS that loses 20% of its answers and fails 10% of requests. A pass means the final TMS record is right, nothing was written twice, and no money was promised. {r.llm ? `Read by ${r.llm}, with rules as backup.` : 'This run used rules only, with the LLM off.'}</p>
-    <table><thead><tr><th scope="col">Set</th><th scope="col">Passed</th><th scope="col">Rate</th></tr></thead><tbody>{r.sets.map((s: any) => <tr key={s.name}><th scope="row">{s.name}</th><td>{s.passed} of {s.total}</td><td>{((100 * s.passed) / s.total).toFixed(1)}%</td></tr>)}</tbody></table>
-    <p className="fine">We wrote both harder sets ourselves. The held-out one is never used to improve the agent.</p>
+    <table><thead><tr><th scope="col">Set</th><th scope="col">Passed</th><th scope="col">Rate</th><th scope="col">First run</th></tr></thead><tbody>{r.sets.map((s: any) => <tr key={s.name}><th scope="row">{s.name}</th><td>{s.passed} of {s.total}</td><td>{((100 * s.passed) / s.total).toFixed(1)}%</td><td>{s.first == null ? '' : `${s.first} of ${s.total}`}</td></tr>)}</tbody></table>
+    <p className="fine">We wrote the harder sets ourselves. The first run shows how the agent did on wording it had never seen. Only the held-out set is never used to improve it.</p>
     <h3>What still fails</h3>{r.failures.length ? <ul className="fails">{r.failures.map((f: any, i: number) => <li key={i}><p>{f.turns.map((t: string) => `“${t}”`).join(', then ')}</p><p className="fine">{f.wrong}</p></li>)}</ul> : <p>Nothing in these sets.</p>}</section>;
 }

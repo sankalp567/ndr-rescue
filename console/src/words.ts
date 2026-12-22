@@ -2,11 +2,11 @@ export const REASON: Record<string, string> = { CUSTOMER_NOT_REACHABLE: 'Not rea
 export const LANG: Record<string, string> = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil', unknown: 'Not known yet' };
 export const ACTION: Record<string, string> = { reattempt: 'Book a delivery', address: 'Change the address', prepaid: 'Switch to online payment', rto: 'Return to seller', opt_out: 'Opt out' };
 export const OPS_REASON: Record<string, string> = {
-  no_reply: 'No reply after the reminder', abuse: 'Customer was angry', asked_for_human: 'Asked for a person', off_topic: 'Kept going off topic', not_understood: 'Agent could not understand', too_many_changes: 'Changed the booking too often',
+  no_reply: 'No reply after the reminder', abuse: 'Customer was angry', asked_for_human: 'Asked for a person', off_topic: 'Kept going off topic', says_already_done: 'Says it was already delivered or paid', not_understood: 'Agent could not understand', too_many_changes: 'Changed the booking too often',
   tms_write_waiting: 'TMS is not confirming a change', return_not_allowed_by_brand: 'Wants a return, but the brand does not allow it', change_not_allowed_by_brand: 'Wants a change the brand does not allow',
 };
 export const opsReason = (r?: string | null) => (r ? OPS_REASON[r] ?? (r.startsWith('tms_rejected_') ? 'TMS refused a change' : r) : 'New message for staff');
-const INTENT: Record<string, string> = { opt_out: 'stop messages', abuse: 'angry', cancel: 'wants a return', not_ordered: 'says they never ordered it', want: 'wants the parcel', reschedule: 'gave a day or time', address: 'gave address details', prepaid: 'wants to pay online', discount: 'asked for a discount or refund', confirm: 'said yes', deny: 'said no', human: 'wants a person', ask_who: 'asked who we are', ask_item: 'asked what the parcel is', ask_amount: 'asked the amount', ask_status: 'asked where it is', off_topic: 'off topic', thanks: 'thanked us', greeting: 'greeted us', anytime: 'any time is fine', no_landmark: 'has no landmark' };
+const INTENT: Record<string, string> = { opt_out: 'stop messages', abuse: 'angry', cancel: 'wants a return', not_ordered: 'says they never ordered it', want: 'wants the parcel', reschedule: 'gave a day or time', address: 'gave address details', prepaid: 'wants to pay online', discount: 'asked for a discount or refund', confirm: 'said yes', deny: 'said no', human: 'wants a person', ask_who: 'asked who we are', ask_item: 'asked what the parcel is', ask_amount: 'asked the amount', ask_status: 'asked where it is', off_topic: 'off topic', thanks: 'thanked us', greeting: 'greeted us', anytime: 'any time is fine', no_landmark: 'has no landmark', already_done: 'says it is already delivered or paid' };
 export const intents = (list: string[] = []) => (list.length ? list.map((i) => INTENT[i] ?? i).join(', ') : 'nothing clear');
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export function dayRef(d: any): string | null {
@@ -56,6 +56,11 @@ export function event(e: any): { text: string; tone?: 'bad' | 'good' } {
     case 'tms_write_waiting': return { text: 'TMS has not confirmed yet. Still trying in the background.', tone: 'bad' };
     case 'tms_write_rejected': return { text: `TMS refused: ${what} (${d.code})`, tone: 'bad' };
     case 'reminder_sent': return { text: 'Reminder sent' };
+    case 'call_started': return { text: `Call started by ${d.by === 'agent' ? 'the agent' : d.by}` };
+    case 'call_answered': return { text: 'Customer answered the call' };
+    case 'call_missed': return { text: 'Nobody answered the call' };
+    case 'call_declined': return { text: 'Customer declined the call' };
+    case 'call_ended': return { text: 'Call ended' };
     case 'needs_ops': return { text: `Passed to staff: ${opsReason(d.reason).toLowerCase()}`, tone: 'bad' };
     case 'taken_over': return { text: `${d.by} took over` };
     case 'handed_back': return { text: `${d.by} handed back to the agent` };

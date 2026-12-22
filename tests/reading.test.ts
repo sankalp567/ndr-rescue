@@ -26,8 +26,8 @@ test('every sample opening message is read correctly', () => {
   expect(wrong).toEqual([]);
 });
 
-test.each(['STOP', 'stop.', 'Please stop', 'stop messaging me', 'Stop sending me messages', "don't message me again", 'unsubscribe', 'message mat bhejo', 'msg karna band karo', 'मैसेज मत भेजो', 'मैसेज भेजना बंद करो', 'மெசேஜ் அனுப்பாதீர்கள்', 'remove my number'])('opt-out: %s', (s) => expect(intents(s)).toEqual(['opt_out']));
-test.each(['stop wasting my time', 'Stop this nonsense, you idiots', 'परेशान मत करो', "please don't stop the delivery, come tomorrow", 'the bus stop is near my house'])('not an opt-out: %s', (s) => expect(intents(s)).not.toContain('opt_out'));
+test.each(['STOP', 'stop.', 'Please stop', 'stop messaging me', 'Stop sending me messages', "don't message me again", 'unsubscribe', 'message mat bhejo', 'msg karna band karo', 'मैसेज मत भेजो', 'मैसेज भेजना बंद करो', 'மெசேஜ் அனுப்பாதீர்கள்', 'remove my number', 'quit texting me', 'enakku message anuppadheenga'])('opt-out: %s', (s) => expect(intents(s)).toEqual(['opt_out']));
+test.each(['at the end call me when you deliver', 'stop wasting my time', 'Stop this nonsense, you idiots', 'परेशान मत करो', "please don't stop the delivery, come tomorrow", 'the bus stop is near my house'])('not an opt-out: %s', (s) => expect(intents(s)).not.toContain('opt_out'));
 
 test.each<[string, unknown, string | null]>([
   ['kal nahi, parso shaam ko bhejna', off(2), 'evening'],
@@ -43,6 +43,19 @@ test.each<[string, unknown, string | null]>([
   ['budhwar ko dopahar mein', { kind: 'weekday', day: 'wed' }, 'afternoon'],
   ['UPI link bhej do, abhi pay karta hoon', null, null],
 ])('when: %s', (s, day, slot) => { const r = readRules(s); expect([r.day, r.slot]).toEqual([day, slot]); });
+
+test.each<[string, string[], string[]]>([
+  ['I already received this parcel yesterday', ['already_done'], []], ['parcel mil gaya mujhe', ['already_done'], []], ['मुझे पार्सल मिल गया है', ['already_done'], []],
+  ['I have not received my parcel', [], ['already_done']], ['parcel nahi mila', [], ['already_done']], ['have you delivered it?', [], []],
+  ['tommorow eveing', ['reschedule'], []], ['nhi chahiye', ['cancel'], []], ['asap', ['anytime'], []], ['the warning on the money', [], ['reschedule']],
+])('spelling and claims: %s', (s, yes, no) => { const got = intents(s); for (const i of yes) expect(got).toContain(i); for (const i of no) expect(got).not.toContain(i); });
+test('correctly spelled days are never "repaired" into each other', () => {
+  for (const d of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']) expect(readRules(`${d} morning`).day).toEqual({ kind: 'weekday', day: d.slice(0, 3) });
+  expect(readRules('tusday morning').day).toEqual({ kind: 'weekday', day: 'tue' });
+});
+test('typo repair leaves addresses alone', () => {
+  expect(parseAddress('Flat 4, Morningg Glory Apartments, Evenin Street, 400021', true).line1).toBe('Flat 4, Morningg Glory Apartments, Evenin Street');
+});
 
 test.each<[string, object]>([
   ['my new address is B-17 Green Park Extension near SBI ATM 400021', { line1: 'B-17 Green Park Extension', landmark: 'SBI ATM', pincode: '400021' }],

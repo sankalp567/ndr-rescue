@@ -1,21 +1,36 @@
 {
- "total": 411,
+ "total": 511,
  "llm": null,
  "sets": [
   {
    "name": "Supplied samples",
    "passed": 300,
-   "total": 300
+   "total": 300,
+   "first": null
   },
   {
    "name": "Harder chats, used for tuning",
    "passed": 59,
-   "total": 59
+   "total": 59,
+   "first": null
+  },
+  {
+   "name": "Harder chats, round 2",
+   "passed": 64,
+   "total": 64,
+   "first": 48
+  },
+  {
+   "name": "Harder chats, round 3",
+   "passed": 36,
+   "total": 36,
+   "first": 31
   },
   {
    "name": "Harder chats, held out",
    "passed": 51,
-   "total": 52
+   "total": 52,
+   "first": 51
   }
  ],
  "failures": [

@@ -5,7 +5,7 @@ export type Lang = (typeof LANGS)[number];
 
 export const INTENTS = [
   'opt_out', 'abuse', 'cancel', 'not_ordered', 'want', 'reschedule', 'address', 'prepaid', 'discount', 'confirm', 'deny',
-  'human', 'ask_who', 'ask_item', 'ask_amount', 'ask_status', 'off_topic', 'thanks', 'greeting', 'anytime', 'no_landmark',
+  'human', 'ask_who', 'ask_item', 'ask_amount', 'ask_status', 'off_topic', 'thanks', 'greeting', 'anytime', 'no_landmark', 'already_done',
 ] as const;
 export type Intent = (typeof INTENTS)[number];
 
@@ -16,7 +16,7 @@ export interface Reading {
   day: DayRef | null;
   slot: Slot | null;
   address: AddressParts;
-  source: 'rules' | 'llm';
+  source: 'rules' | 'llm' | 'keypad';
 }
 export interface AddressParts { line1?: string; landmark?: string; city?: string; pincode?: string; badPincode?: string }
 export const hasAddress = (a: AddressParts) => Boolean(a.line1 || a.landmark || a.pincode || a.badPincode);

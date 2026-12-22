@@ -49,11 +49,16 @@ export function decide(prev: State, r: Reading, c: Ctx): Step {
     s.pending = null; s.asking = null; s.draft = {};
     return step({ writes: [{ action: 'opt_out', payload: {} }], status: 'opted_out' });
   }
-  const real = has('cancel', 'not_ordered', 'reschedule', 'address', 'prepaid', 'want', 'human', 'anytime');
+  const real = has('cancel', 'not_ordered', 'reschedule', 'address', 'prepaid', 'want', 'human', 'anytime', 'already_done');
   if (has('abuse') && !real) {
     s.pending = null; s.asking = null;
     say.push({ key: 'close_abuse' });
     return step({ status: 'closed', ops: 'abuse' });
+  }
+  if (has('already_done')) {
+    s.pending = null;
+    say.push({ key: 'handoff' });
+    return step({ ops: 'says_already_done' });
   }
   if (has('human')) {
     say.push({ key: 'handoff' });

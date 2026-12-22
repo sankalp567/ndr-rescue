@@ -6,7 +6,7 @@ import type { Db } from '../db.ts';
 import type { DayRef, Weekday } from '../time.ts';
 import { type Intent, LANGS, type Reading } from './types.ts';
 
-const LLM_INTENTS = ['opt_out', 'abuse', 'cancel', 'not_ordered', 'want', 'reschedule', 'prepaid', 'discount', 'confirm', 'deny', 'human', 'ask_who', 'ask_item', 'ask_amount', 'ask_status', 'off_topic', 'thanks', 'greeting', 'anytime', 'no_landmark'] as const satisfies readonly Intent[];
+const LLM_INTENTS = ['opt_out', 'abuse', 'cancel', 'not_ordered', 'want', 'reschedule', 'prepaid', 'discount', 'confirm', 'deny', 'human', 'ask_who', 'ask_item', 'ask_amount', 'ask_status', 'off_topic', 'thanks', 'greeting', 'anytime', 'no_landmark', 'already_done'] as const satisfies readonly Intent[];
 const Schema = z.object({
   intents: z.array(z.enum(LLM_INTENTS)),
   language: z.enum([...LANGS, 'unknown']),
@@ -32,10 +32,11 @@ intents (choose all that apply, or none):
 - human: wants a person or a phone call.
 - ask_who, ask_item, ask_amount, ask_status: asks who we are, what the parcel is, what to pay, where it is.
 - off_topic: nothing to do with this delivery.
-- anytime: any time suits them. no_landmark: says there is no landmark. thanks, greeting.
+- already_done: says they already received the parcel or already paid.
+- anytime: any time suits them, or they want it as soon as possible. no_landmark: says there is no landmark. thanks, greeting.
 
-day: the day they want delivery. Ignore days they rule out ("kal nahi, parso" is day_after_tomorrow) or mention about the past ("kal ghar pe nahi tha"). "kal" about the future is tomorrow; "parso" is day_after_tomorrow. Use "date" with day_of_month for a calendar date. "Pay now" is not a delivery day.
-slot: morning is before 12, afternoon is 12 to 4, evening is after 4 (night also counts as evening).
+day: the day they want delivery. If they correct themselves ("tomorrow, no wait, Wednesday"), use the last one. Ignore days they rule out ("kal nahi, parso" is day_after_tomorrow) or mention about the past ("kal ghar pe nahi tha"). "kal" about the future is tomorrow; "parso" is day_after_tomorrow. Use "date" with day_of_month for a calendar date. "Pay now" is not a delivery day.
+slot: morning is before 12, afternoon is 12 to 4, evening is after 4 (night also counts as evening). "First half" is morning, "second half" is afternoon.
 language: the language of this message; Tamil in Roman letters is "ta"; use "unknown" for STOP, numbers or emoji.`;
 
 export interface LlmContext { asked: string; conversationId: string; messageId?: number }

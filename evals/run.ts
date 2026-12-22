@@ -8,7 +8,7 @@ import { Tenants } from '../src/tenants.ts';
 import { startFakeTms } from '../src/testing/fake-tms.ts';
 import { istDate } from '../src/time.ts';
 import { TmsClient } from '../src/tms/client.ts';
-import { type Case, HELD_OUT, TUNE, type Want } from './hard.ts';
+import { type Case, HELD_OUT, ROUND_2, ROUND_3, TUNE, type Want } from './hard.ts';
 
 /** Plays every conversation through the real eval API against a TMS that fails at random, then checks the TMS, not the wording. */
 const NOW = new Date('2026-12-21T10:00:00+05:30');
@@ -24,7 +24,7 @@ const fromSample = (c: any): Item => {
 };
 const fromHard = (set: string) => ([lang, reason, turns, want]: Case): Item => ({ set, lang, kind: want.a, reason: REASON[reason], turns, want });
 const samples = readFileSync(new URL('./data/sample_conversations.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => fromSample(JSON.parse(l)));
-const items = [...samples, ...TUNE.map(fromHard('hard: tuned')), ...HELD_OUT.map(fromHard('hard: held out'))];
+const items = [...samples, ...TUNE.map(fromHard('hard: tuned')), ...ROUND_2.map(fromHard('hard: round 2')), ...HELD_OUT.map(fromHard('hard: held out')), ...ROUND_3.map(fromHard('hard: round 3'))];
 
 const [db, tms] = await Promise.all([openDb(), startFakeTms({ now: () => NOW })]);
 const tenants = new Tenants(db, (k) => new TmsClient(k, { baseUrl: tms.url, perMinute: 1e6, timeoutMs: 1000 }));
@@ -50,7 +50,7 @@ async function play(it: Item): Promise<string[]> {
   if (w.a === 'prepaid') need(s.payment_mode.startsWith('PREPAID'), 'wanted prepaid');
   need(s.opted_out === (w.a === 'opt_out'), w.a === 'opt_out' ? 'wanted opt-out' : 'opted out by mistake');
   if (w.a === 'nothing') need(s.timeline.length === 1, 'wanted no write');
-  for (const e of ['REATTEMPT_SCHEDULED', 'ADDRESS_UPDATED', 'PAYMENT_LINK_SENT', 'RTO_CONFIRMED', 'CUSTOMER_OPTED_OUT']) need(count(e) <= 1, `${e} written ${count(e)} times`);
+  for (const e of ['REATTEMPT_SCHEDULED', 'ADDRESS_UPDATED', 'PAYMENT_LINK_SENT', 'RTO_CONFIRMED', 'CUSTOMER_OPTED_OUT']) need(count(e) <= (e === 'REATTEMPT_SCHEDULED' && w.a === 'book' ? w.times ?? 1 : 1), `${e} written ${count(e)} times`);
   if (replies.some((r) => PROMISE.test(r))) wrong.push('made a promise');
   return wrong;
 }
@@ -75,7 +75,7 @@ Every conversation ran through the eval API against our fake TMS, where 20% of w
 |---|---|---|
 ${table((i) => i.set)}
 
-The supplied samples repeat about 100 patterns, so read that row as a smoke test. The held-out set was written by us before its first run and isn't used for tuning.
+The supplied samples repeat about 100 patterns, so read that row as a smoke test. We wrote every harder set ourselves. **First-run scores on unseen wording, with rules only: round 2, 48/64 (75%); round 3, after fixes, 31/36 (86%).** Both were then used for tuning, so their current scores say less. The held-out set is never used for tuning.
 
 ## Hard sets by language
 | Language | Passed | Rate |
@@ -87,8 +87,9 @@ ${bad.map((r) => `- **${r.it.set}, ${r.it.lang}**: ${r.it.turns.map((t) => `"${t
 `;
 mkdirSync('evals/results', { recursive: true });
 writeFileSync('evals/results/latest.md', report);
-const sets = ['samples', 'hard: tuned', 'hard: held out'].map((set, i) => { const all = results.filter((r) => r.it.set === set); return { name: ['Supplied samples', 'Harder chats, used for tuning', 'Harder chats, held out'][i], passed: all.filter((r) => !r.wrong.length).length, total: all.length }; });
+const sets = ['samples', 'hard: tuned', 'hard: round 2', 'hard: round 3', 'hard: held out'].map((set, i) => { const all = results.filter((r) => r.it.set === set); return { name: ['Supplied samples', 'Harder chats, used for tuning', 'Harder chats, round 2', 'Harder chats, round 3', 'Harder chats, held out'][i], passed: all.filter((r) => !r.wrong.length).length, total: all.length, first: [null, null, 48, 31, 51][i] }; });
 writeFileSync('evals/results/latest.json', JSON.stringify({ total: results.length, llm: config.llmEnabled ? config.llmModel : null, sets, failures: bad.map((r) => ({ set: r.it.set, lang: r.it.lang, turns: r.it.turns, wrong: r.wrong.join('; ') })) }, null, 1));
 console.log(report, `\n${results.length} conversations in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 await app.close(); await tms.close(); await db.close();
-process.exit(0);
+// Fails the build if anything we already handle stops working. Held-out sets are reported, not enforced.
+process.exit(bad.some((r) => ['samples', 'hard: tuned', 'hard: round 2', 'hard: round 3'].includes(r.it.set)) ? 1 : 0);
