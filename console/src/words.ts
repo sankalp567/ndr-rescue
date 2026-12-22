@@ -7,7 +7,11 @@ export const OPS_REASON: Record<string, string> = {
 };
 const TOPIC: Record<string, string> = { complaint: 'complained about the courier', charge: 'asked about return charges', safe: 'asked if this is genuine', price: 'says the price is wrong', forgot: 'does not remember the order', pickup: 'wants to collect it', neighbour: 'wants it left with someone else', open_box: 'wants to open it before paying', call_first: 'wants a call before delivery', link_problem: 'payment link is not working', pay_at_door: 'asked to pay by card or UPI at the door', part_pay: 'asked to pay part', address_on_file: 'asked which address we have', order_number: 'asked for the order number', late_hours: 'wants a late delivery', hold: 'wants it held for longer', same_address: 'says the address is right', new_address: 'says the address changed', no_cash: 'has no cash' };
 /** What the agent took from one message: the question or problem raised, and what the customer wants. */
-export const understood = (d: any): string => [d.topic && (TOPIC[d.topic] ?? d.topic), (d.intents?.length || !d.topic) && intents(d.intents)].filter(Boolean).join(', ');
+export const understood = (d: any): string => {
+  // "Address galat hai" holds a no, but the point is the address: a no only matters when it is the whole answer.
+  const list = (d.intents ?? []).filter((i: string, _: number, all: string[]) => i !== 'deny' || all.length === 1);
+  return [d.topic && (TOPIC[d.topic] ?? d.topic), (list.length || !d.topic) && intents(list)].filter(Boolean).join(', ');
+};
 export const opsReason = (r?: string | null) => (r ? OPS_REASON[r] ?? (r.startsWith('asked_') && TOPIC[r.slice(6)] ? `Customer ${TOPIC[r.slice(6)]}` : r.startsWith('tms_rejected_') ? 'TMS refused a change' : r) : 'New message for staff');
 const INTENT: Record<string, string> = { opt_out: 'stop messages', abuse: 'angry', cancel: 'wants a return', not_ordered: 'says they never ordered it', want: 'wants the parcel', reschedule: 'gave a day or time', address: 'gave address details', prepaid: 'wants to pay online', discount: 'asked for a discount or refund', confirm: 'said yes', deny: 'said no', human: 'wants a person', ask_who: 'asked who we are', ask_item: 'asked what the parcel is', ask_amount: 'asked the amount', ask_status: 'asked where it is', off_topic: 'off topic', thanks: 'thanked us', greeting: 'greeted us', anytime: 'any time is fine', no_landmark: 'has no landmark', already_done: 'says it is already delivered or paid' };
 export const intents = (list: string[] = []) => (list.length ? list.map((i) => INTENT[i] ?? i).join(', ') : 'nothing clear');
@@ -76,6 +80,7 @@ export function event(e: any): { text: string; tone?: 'bad' | 'good' } {
 }
 export function status(c: any): { text: string; kind: 'needs' | 'staff' | 'done' | 'quiet' } {
   if (c.status === 'opted_out') return { text: 'Opted out', kind: 'quiet' };
+  if (c.needs_ops && c.ops_reason === 'no_reply') return { text: 'No reply', kind: 'quiet' };
   if (c.needs_ops) return { text: 'Needs a person', kind: 'needs' };
   if (c.status === 'human') return { text: c.assignee ? `With ${c.assignee}` : 'With staff', kind: 'staff' };
   const tms = c.tms_status ?? c.shipment?.status;

@@ -6,6 +6,10 @@ An agent that messages customers whose cash-on-delivery parcel couldn't be deliv
 
 Built for India AI Open, Round 2 (Forward Deployed Engineer).
 
+![A customer fixes a wrong address in Hinglish while the TMS loses an answer. The console shows what was said, what the agent understood and what the TMS recorded.](docs/images/try-it.jpg)
+
+*A customer corrects their address in Hinglish. We throw away the TMS's answer on purpose, and it is still saved only once.*
+
 - [Discovery note](docs/discovery.md): users, metrics, scope, risks
 - [Design](docs/superpowers/specs/2026-12-21-ndr-rescue-design.md): decisions and why
 - [Build notes](docs/build-notes.md): what broke, where AI was used, code tour
@@ -39,11 +43,11 @@ node --env-file=.env --import tsx src/server.ts
 The ops console is at `/`. Customer chat is at `/c/<conversation id>`.
 
 ### A five-minute tour
-1. **Proof, Failure lab:** press *Run both*. The TMS answer is thrown away after a real sandbox booking. This agent ends with 1 booking; a simple retry ends with 2.
-2. **Open this chat, Why:** three sheets show what the customer said, what the agent understood, and what the TMS recorded.
-3. **Proof, Try it as a customer:** start a chat and write in any of the four languages.
-4. **Take over:** the agent goes silent. Type "10% off" and the console warns before sending.
-5. **Voice call:** in a test chat, press *Send the reminder*, then *Call the customer*, and open *Write as the customer*. It rings, speaks and takes key presses.
+1. **Try it** opens first. Press *Start a chat*, then type as the customer or pick a suggestion.
+2. Press **Break the TMS**, then confirm something. The TMS makes the change but we throw its answer away. The pink sheet shows it was sent twice with one key, and done once.
+3. **Open this chat as staff**, then *Take over*: the agent goes silent. Type "10% off" and the console warns before sending.
+4. **Voice call:** in a test chat, press *Send the reminder*, then *Call the customer*, and open *Write as the customer*. It rings, speaks and takes key presses.
+5. **Proof, Failure lab:** the same failure against a simple retry, which books twice.
 6. **Proof, Play sample customers:** then see Numbers, under Test chats.
 
 ```bash

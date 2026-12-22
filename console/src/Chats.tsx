@@ -4,7 +4,7 @@ import { go, type Me, type Source } from './main.tsx';
 import { Why } from './Why.tsx';
 import { address, ago, clock, clockSec, date, event, LANG, opsReason, REASON, status } from './words.ts';
 
-const VIEWS = { needs: 'Needs a person', staff: 'With staff', waiting: 'Waiting', booked: 'Booked', returned: 'Returned', opted_out: 'Opted out', all: 'All' };
+const VIEWS = { needs: 'Needs a person', staff: 'With staff', waiting: 'Waiting', silent: 'No reply', booked: 'Booked', returned: 'Returned', opted_out: 'Opted out', all: 'All' };
 type View = keyof typeof VIEWS;
 
 export function Chats({ source, setSource, id, me }: { source: Source; setSource: (s: Source) => void; id: string | null; me: Me }) {
@@ -32,8 +32,20 @@ export function Chats({ source, setSource, id, me }: { source: Source; setSource
       {data && !data.rows.length && <p className="empty">{Object.values(f).some(Boolean) || view !== 'all' ? 'No chats match. Clear a filter to see more.' : source === 'eval' ? 'No test chats yet. Start one on the Proof page.' : 'No customers yet. Failed deliveries appear here as soon as the TMS reports them.'}</p>}
       {total > 50 && <div className="pager"><button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button><span>{page * 50 + 1} to {Math.min(total, page * 50 + 50)} of {total}</span><button disabled={(page + 1) * 50 >= total} onClick={() => setPage(page + 1)}>Next</button></div>}
     </section>
-    {id ? <Chat key={id} id={id} me={me} changed={reload} setSource={setSource} /> : <section className="pick"><p>Pick a chat to read it.</p></section>}
+    {id ? <Chat key={id} id={id} me={me} changed={reload} setSource={setSource} /> : <Waiting counts={data?.counts} show={(v) => { setView(v); setPage(0); }} />}
   </main>;
+}
+
+/** What needs a human, when no chat is open. */
+function Waiting({ counts, show }: { counts?: any; show: (v: View) => void }) {
+  if (!counts) return <section className="pick" />;
+  const n = counts.needs, quiet = counts.silent, num = (x: number) => x.toLocaleString('en-IN');
+  return <section className="pick"><div>
+    <h2>{n ? `${num(n)} ${n === 1 ? 'customer needs' : 'customers need'} a person` : 'Nobody is asking for a person'}</h2>
+    {n > 0 && <><p>They asked for someone, or the agent could not help.</p><button className="primary" onClick={() => show('needs')}>Show them</button></>}
+    {quiet > 0 && <p>{num(quiet)} never answered the reminder. The agent won’t message them again, so call them when you have time. <button className="link" onClick={() => show('silent')}>Show them</button></p>}
+    {!n && !quiet && <p>Pick any chat to read it.</p>}
+  </div></section>;
 }
 
 function Chat({ id, me, changed, setSource }: { id: string; me: Me; changed: () => void; setSource: (s: Source) => void }) {
@@ -61,7 +73,7 @@ function Chat({ id, me, changed, setSource }: { id: string; me: Me; changed: () 
           {!out && (human ? <button className="primary" disabled={busy} onClick={() => act('handback')}>Hand back to agent</button> : <button className="primary" disabled={busy} onClick={() => act('takeover')}>Take over</button>)}
         </div>
       </header>
-      {c.needs_ops && !human && <p className="notice">{opsReason(c.ops_reason)}. Take over to reply yourself.</p>}
+      {c.needs_ops && !human && <p className={c.ops_reason === 'no_reply' ? 'notice calm' : 'notice'}>{opsReason(c.ops_reason)}. Take over to reply yourself.</p>}
       {(problem || error) && <p className="error" role="alert">{problem || error}</p>}
       <div className="messages" tabIndex={0} aria-label="Messages" aria-live="polite">{c.messages.map((m: any) => <div key={m.id} className={`msg ${m.author}`}><p>{m.body}</p><time dateTime={m.created_at}>{m.author === 'ops' ? 'Staff, ' : m.author === 'agent' ? 'Agent, ' : ''}{clock(m.created_at)}</time></div>)}<div ref={end} /></div>
       {out ? <p className="foot">This customer opted out. Nobody can message them again.</p> : human ? <Composer days={me.days} act={act} busy={busy} /> : <p className="foot">The agent is answering this chat. {c.channel === 'eval' && <a href={`/c/${id}`} target="_blank" rel="noreferrer">Write as the customer</a>}</p>}

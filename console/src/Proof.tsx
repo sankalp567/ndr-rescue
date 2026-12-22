@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, useLive } from './api.ts';
 import type { Me } from './main.tsx';
-import { clockSec, LANG, REASON } from './words.ts';
+import { clockSec } from './words.ts';
 
 const FAULT = { lost: 'The TMS books it, but its answer is lost', lost_twice: 'The answer is lost twice in a row', error: 'The TMS returns an error before booking' } as const;
 type Fault = keyof typeof FAULT;
@@ -9,7 +9,7 @@ type Fault = keyof typeof FAULT;
 export function Proof({ me, openChat }: { me: Me; openChat: (id: string) => void }) {
   return <main className="page proof"><h1>Break it and see</h1>
     <p className="lead">These tests make real calls to the TMS sandbox, then check what it recorded.</p>
-    {me.sandbox ? <><Lab openChat={openChat} /><TryIt openChat={openChat} /><Play /></> : <p className="notice">Set TMS_API_KEY to run these tests.</p>}<Report /></main>;
+    {me.sandbox ? <><Lab openChat={openChat} /><Play /></> : <p className="notice">Set TMS_API_KEY to run these tests.</p>}<Report /></main>;
 }
 function Lab({ openChat }: { openChat: (id: string) => void }) {
   const [fault, setFault] = useState<Fault>('lost'), [runs, setRuns] = useState<{ ours?: any; naive?: any }>({}), [busy, setBusy] = useState(''), [error, setError] = useState('');
@@ -28,14 +28,6 @@ function Lab({ openChat }: { openChat: (id: string) => void }) {
       <h4>TMS record for {r.awb}</h4><ol className="timeline">{r.timeline.map((e: any, i: number) => <li key={i}><time>{clockSec(e.at)}</time><span>{e.event.replaceAll('_', ' ').toLowerCase()}, {e.detail}</span></li>)}</ol>
       {r.conversation_id && <button onClick={() => openChat(r.conversation_id)}>Open this chat</button>}</>}</article>; })}</div>
   </section>;
-}
-function TryIt({ openChat }: { openChat: (id: string) => void }) {
-  const [reason, setReason] = useState('ADDRESS_ISSUE'), [language, setLanguage] = useState('hi'), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  return <section><h2>Try it as a customer</h2><p>Creates a failed delivery in the sandbox and starts a chat. Open it, then choose "Write as the customer".</p>
-    <form className="do" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError(''); try { openChat((await api('/demo', { reason, language })).id); } catch (x) { setError((x as Error).message); setBusy(false); } }}>
-      <label>Why it failed<select value={reason} onChange={(e) => setReason(e.target.value)}>{Object.entries(REASON).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-      <label>Language on file<select value={language} onChange={(e) => setLanguage(e.target.value)}>{Object.entries(LANG).filter(([v]) => v !== 'unknown').map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-      <button className="primary" disabled={busy}>Start a test chat</button></form>{error && <p className="error" role="alert">{error}</p>}</section>;
 }
 function Play() {
   const { data: p, reload } = useLive<any>('/play', 2000), [error, setError] = useState('');

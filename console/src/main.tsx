@@ -8,12 +8,13 @@ import { Brands } from './Brands.tsx';
 import { Chats } from './Chats.tsx';
 import { Numbers } from './Numbers.tsx';
 import { Proof } from './Proof.tsx';
+import { Try } from './Try.tsx';
 
 export interface Me { name: string; days: string[]; llm: string | null; sandbox: boolean }
 export type Source = 'chat' | 'eval';
-const PAGES = { chats: 'Chats', numbers: 'Numbers', proof: 'Proof', brands: 'Brands' } as const;
+const PAGES = { try: 'Try it', chats: 'Chats', numbers: 'Numbers', proof: 'Proof', brands: 'Brands' } as const;
 type Page = keyof typeof PAGES;
-const route = (): { page: Page; id: string | null } => { const [p, id] = location.hash.slice(2).split('/'); return { page: p && p in PAGES ? (p as Page) : 'chats', id: id || null }; };
+const route = (): { page: Page; id: string | null } => { const [p, id] = location.hash.slice(2).split('/'); return { page: p && p in PAGES ? (p as Page) : 'try', id: id || null }; };
 export const go = (page: Page, id?: string | null) => { location.hash = `/${page}${id ? `/${id}` : ''}`; };
 
 function App() {
@@ -36,8 +37,9 @@ function App() {
       </div>}
       <span className="who">{me.name} <button className="link" onClick={() => api('/logout', {}).finally(() => setMe(null))}>Sign out</button></span>
     </header>
+    {at.page === 'try' && <Try me={me} />}
     {at.page === 'chats' && <Chats source={source} setSource={setSource} id={at.id} me={me} />}
-    {at.page === 'numbers' && <Numbers source={source} me={me} />}
+    {at.page === 'numbers' && <Numbers source={source} me={me} showTests={() => setSource('eval')} />}
     {at.page === 'proof' && <Proof me={me} openChat={(id) => { setSource('eval'); go('chats', id); }} />}
     {at.page === 'brands' && <Brands />}
   </div>;
