@@ -6,6 +6,7 @@ import type { Intake } from './intake.ts';
 import { redact } from './agent/mask.ts';
 import { chatRoutes } from './routes/chat.ts';
 import { opsRoutes } from './routes/ops.ts';
+import { background } from './background.ts';
 import { evalRoutes } from './routes/eval.ts';
 import type { Tenants } from './tenants.ts';
 
@@ -28,7 +29,7 @@ export function buildApp(o: { db: Db; engine: Engine; tenants: Tenants; intake?:
   const opsPassword = o.opsPassword ?? config.opsPassword;
   if (opsPassword) opsRoutes(app, { db: o.db, engine: o.engine, tenants: o.tenants, password: opsPassword, mainKey: o.mainKey ?? config.tmsApiKey });
   if (o.intake) app.post('/webhooks/tms', async (req) => {
-    o.intake!.webhook(req.body).catch((e) => logError('webhook', e)); // answer at once; the sweep covers failures
+    background(o.intake!.webhook(req.body).catch((e) => logError('webhook', e))); // answer at once; the sweep covers failures
     return { ok: true };
   });
   return app;

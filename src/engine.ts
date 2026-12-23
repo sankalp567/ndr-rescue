@@ -8,6 +8,7 @@ import { type Lang, LANGS, type Reading } from './agent/types.ts';
 import { config } from './config.ts';
 import type { Db, Queryable } from './db.ts';
 import { logEvent } from './events.ts';
+import { withLock } from './locks.ts';
 import { hash, type Tenants } from './tenants.ts';
 import { slotProblem } from './time.ts';
 import type { Ndr, Shipment } from './tms/client.ts';
@@ -37,7 +38,8 @@ export class Engine {
   /** One thing at a time per conversation, so two quick messages can't both act on the same question. */
   private async alone<T>(id: string, fn: () => Promise<T>): Promise<T> {
     const before = this.busy.get(id) ?? Promise.resolve();
-    const run = before.catch(() => {}).then(fn);
+    // The queue above covers this copy of the app; the lock covers any others.
+    const run = before.catch(() => {}).then(() => (this.db.shared ? withLock(this.db, `chat:${id}`, fn) : fn()));
     this.busy.set(id, run);
     try { return await run; } finally { if (this.busy.get(id) === run) this.busy.delete(id); }
   }

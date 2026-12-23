@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { PGlite, types as liteTypes } from '@electric-sql/pglite';
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 
 export type Row = Record<string, any>;
@@ -9,6 +9,8 @@ export interface Queryable {
 export interface Db extends Queryable {
   tx<T>(fn: (t: Queryable) => Promise<T>): Promise<T>;
   close(): Promise<void>;
+  /** Other copies of the app may be using the same database. */
+  shared: boolean;
 }
 
 const SCHEMA = `
@@ -46,6 +48,9 @@ create index if not exists events_awb on events (tenant_id, awb, id);
 create table if not exists llm_calls (
   id bigserial primary key, conversation_id text, model text not null, prompt text not null, output jsonb, input_tokens int not null default 0,
   output_tokens int not null default 0, usd double precision not null default 0, ms int, error text, at timestamptz not null default now());
+create table if not exists locks (name text primary key, holder text not null, until timestamptz not null);
+create table if not exists notes (name text primary key, value jsonb not null);
+create table if not exists demo_faults (awb text primary key);
 create table if not exists opt_outs (
   scope text primary key, conversation_id text, at timestamptz not null default now());
 alter table conversations add column if not exists assignee text;
@@ -62,7 +67,11 @@ alter table brand_configs add column if not exists voice_call boolean not null d
 
 export async function openDb(opts: { url?: string; dataDir?: string } = {}): Promise<Db> {
   const db = opts.url ? openPg(opts.url) : await openLite(opts.dataDir);
-  await db.exec(SCHEMA);
+  // Copies of the app can start together, so only one creates the tables, and a start with nothing new to add touches none.
+  const version = createHash('sha256').update(SCHEMA).digest('hex').slice(0, 16);
+  const current = await db.q(`select value from notes where name = 'schema'`).catch(() => []);
+  if (current[0]?.value !== version)
+    await db.exec(`begin; select pg_advisory_xact_lock(7270001); ${SCHEMA} insert into notes (name, value) values ('schema', '"${version}"') on conflict (name) do update set value = excluded.value; commit;`);
   return db;
 }
 
@@ -73,6 +82,7 @@ function openPg(url: string): Opened {
   const pool = new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX) || 10 });
   pool.on('error', (e) => console.error('postgres pool error', e.message));
   return {
+    shared: true,
     q: async (sql, params = []) => (await pool.query(sql, params)).rows as any[],
     exec: async (sql) => void (await pool.query(sql)),
     close: () => pool.end(),
@@ -96,8 +106,10 @@ function openPg(url: string): Opened {
 /** PGlite is real Postgres compiled to WASM: used for local work and tests, no server needed. */
 async function openLite(dataDir?: string): Promise<Opened> {
   if (dataDir) mkdirSync(dataDir, { recursive: true });
+  const { PGlite, types: liteTypes } = await import('@electric-sql/pglite');
   const lite = await PGlite.create({ dataDir, parsers: { [liteTypes.INT8]: Number } });
   return {
+    shared: false,
     q: async (sql, params = []) => (await lite.query(sql, params as any[])).rows as any[],
     exec: async (sql) => void (await lite.exec(sql)),
     close: () => lite.close(),

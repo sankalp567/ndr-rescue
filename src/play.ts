@@ -1,28 +1,42 @@
 import { readFileSync } from 'node:fs';
+import { background } from './background.ts';
+import type { Db } from './db.ts';
 import type { Engine } from './engine.ts';
+import { asset } from './paths.ts';
 import type { TmsClient } from './tms/client.ts';
+
+interface Progress { total: number; done: number; failed: number; running: boolean; at: number }
+const NONE: Progress = { total: 0, done: 0, failed: 0, running: false, at: 0 };
 
 /** Plays customers from the supplied samples as test chats on the sandbox, so the console has something to show. */
 export class Player {
-  state = { total: 0, done: 0, failed: 0, running: false };
-  constructor(private engine: Engine) {}
+  constructor(private engine: Engine, private db: Db) {}
 
-  start(tenantId: string, client: TmsClient, onError: (e: unknown) => void, count = 12) {
-    if (this.state.running) return this.state;
-    const all: any[] = readFileSync(new URL('../evals/data/sample_conversations.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  /** Kept in the database, because the next question may be answered by another copy of the app. */
+  async state(): Promise<Progress> {
+    const p: Progress = (await this.db.q(`select value from notes where name = 'play'`))[0]?.value ?? NONE;
+    return { ...p, running: p.running && Date.now() - p.at < 120_000 }; // no news for two minutes means it was cut off
+  }
+  private save = (p: Progress) => this.db.q(`insert into notes (name, value) values ('play', $1) on conflict (name) do update set value = excluded.value`, [JSON.stringify({ ...p, at: Date.now() })]);
+
+  async start(tenantId: string, client: TmsClient, onError: (e: unknown) => void, count = 12): Promise<Progress> {
+    const current = await this.state();
+    if (current.running) return current;
+    const all: any[] = readFileSync(asset('evals/data/sample_conversations.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     // Shuffled, so the mix of outcomes is roughly the one in the samples rather than one we picked.
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
-    const picked = all.slice(0, count);
-    this.state = { total: picked.length, done: 0, failed: 0, running: true };
+    const picked = all.slice(0, count), p: Progress = { total: picked.length, done: 0, failed: 0, running: true, at: Date.now() };
+    await this.save(p);
     const one = async (s: any) => {
       try {
         const ndr = await client.createSandboxNdr({ reason_code: s.reason_code, language: s.language, customer_name: 'Sample Customer' });
         const { id } = await this.engine.start({ tenantId, ndr, channel: 'eval' });
         for (const text of s.customer_turns) await this.engine.receive(id, text, { waitMs: 60_000 });
-      } catch (e) { this.state.failed++; onError(e); }
-      this.state.done++;
+      } catch (e) { p.failed++; onError(e); }
+      p.done++;
+      await this.save(p);
     };
-    void (async () => { while (picked.length) await Promise.all(picked.splice(0, 3).map(one)); this.state.running = false; })();
-    return this.state;
+    background((async () => { while (picked.length) await Promise.all(picked.splice(0, 3).map(one)); p.running = false; await this.save(p); })().catch(onError));
+    return p;
   }
 }

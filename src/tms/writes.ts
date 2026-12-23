@@ -88,7 +88,9 @@ async function runWrite(db: Db, client: TmsClient, d: any, w: WriteRow, deadline
   let mismatch = false;
   for (let n = 0; Date.now() < deadline && !mismatch; n++) {
     await db.q(`update tms_writes set attempts = attempts + 1 where id = $1`, [w.id]);
-    const r = await client.write(d.awb, w.action, w.payload, w.idem_key, deadline);
+    let r = await client.write(d.awb, w.action, w.payload, w.idem_key, deadline);
+    // The demo's "Break the TMS" button: the write really happened, but we act as if its answer never came.
+    if (r.kind === 'ok' && (await db.q(`delete from demo_faults where awb = $1 returning awb`, [d.awb])).length) r = { kind: 'unknown', error: 'answer thrown away on purpose' };
     if (r.kind === 'ok') {
       if (took(w, r.body)) {
         await settle(db, d, w, 'done', r.body, r.replayed ? 'confirmed on retry' : undefined);

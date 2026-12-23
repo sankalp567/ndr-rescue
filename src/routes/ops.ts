@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { asset } from '../paths.ts';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -177,22 +178,22 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
       const ndr = await t.client.createSandboxNdr({ reason_code: b.reason, language: b.language, customer_name: 'Kavya Sharma' });
       return { id: (await engine.start({ tenantId: t.id, ndr, channel: 'eval' })).id };
     });
-    const player = new Player(engine);
-    r.get('/play', async () => player.state);
+    const player = new Player(engine, db);
+    r.get('/play', () => player.state());
     r.post('/play', async () => { const t = await sandbox(); return player.start(t.id, t.client, (e) => logError('play', e)); });
     r.post('/conversations/:id/lose-next', async (req) => {
       const c = await engine.load(id(req));
       if (!c || c.channel !== 'eval') throw new OpsError('This only works on test chats.');
-      (await o.tenants.client(c.tenant_id)).loseNext.add(c.awb);
+      await db.q(`insert into demo_faults (awb) values ($1) on conflict do nothing`, [c.awb]);
       return { ok: true };
     });
     r.get('/report', async () => {
-      const file = new URL('../../evals/results/latest.json', import.meta.url);
+      const file = asset('evals/results/latest.json');
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { missing: true };
     });
   }, { prefix: '/api/ops' });
 
-  const dist = fileURLToPath(new URL('../../dist/console', import.meta.url));
+  const dist = fileURLToPath(asset('dist/console'));
   if (existsSync(dist)) {
     app.register(fastifyStatic, { root: dist });
     app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => reply.code(404).send({ error: 'not found' }));

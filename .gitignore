@@ -7,3 +7,4 @@ dist
 
 # Client material from the organisers, kept out of the public repo
 *-dellivery_pack_v1/
+.vercel

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --include=dev",
+  "buildCommand": "node scripts/build-vercel.mjs",
+  "regions": ["sin1"],
+  "schedules": {
+    "reminders": { "schedule": "*/15 * * * *", "path": "/api/tick" }
+  }
+}
