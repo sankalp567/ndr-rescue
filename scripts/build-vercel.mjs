@@ -4,7 +4,7 @@ import { build as bundle } from 'esbuild';
 import { build as buildConsole } from 'vite';
 
 await buildConsole();
-const out = '.vercel/output', fn = `${out}/functions/index.func`;
+const out = '.vercel/output', fn = `${out}/functions/server.func`;
 rmSync(out, { recursive: true, force: true });
 mkdirSync(fn, { recursive: true });
 cpSync('dist/console', `${out}/static`, { recursive: true });
@@ -16,6 +16,6 @@ await bundle({
 for (const dir of ['evals/data', 'evals/results']) cpSync(dir, `${fn}/${dir}`, { recursive: true });
 writeFileSync(`${fn}/package.json`, '{"type":"module"}');
 writeFileSync(`${fn}/.vc-config.json`, JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 300, regions: ['sin1'] }));
-// Files first (the console), then everything else goes to the app.
-writeFileSync(`${out}/config.json`, JSON.stringify({ version: 3, routes: [{ handle: 'filesystem' }, { src: '/(.*)', dest: '/index' }] }));
+// The function isn't called "index", which would take over the home page. Files first (the console), then everything else goes to the app.
+writeFileSync(`${out}/config.json`, JSON.stringify({ version: 3, routes: [{ handle: 'filesystem' }, { src: '/(.*)', dest: '/server' }] }));
 console.log('Vercel build ready');

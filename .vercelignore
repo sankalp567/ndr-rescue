@@ -1,0 +1,15 @@
+# Only what the build needs goes to Vercel. Local secrets and data never do.
+.env
+.env.*
+.data
+.git
+.github
+.claude
+.vercel
+node_modules
+dist
+docs
+tests
+*-dellivery_pack_v1
+*.log
+.DS_Store
