@@ -137,3 +137,10 @@ test('every quick-reply button is understood as what it says', () => {
     expect(has(quickReplies(s({ asking: 'payment' }), lang, at)[0]!)).toContain('prepaid');
   }
 });
+test('a bare "yes" does not switch the chat to English, but a real English sentence does', async () => {
+  const { replies } = await talk('CUSTOMER_NOT_REACHABLE', 'hi', ['kal shaam ko bhej do', 'yes']);
+  expect(replies[0]).toContain('Toh delivery kal');
+  expect(replies[1]).toContain('Book ho gaya');
+  expect((await talk('CUSTOMER_NOT_REACHABLE', 'hi', ['please deliver it tomorrow evening', 'yes'])).replies[1]).toContain('Booked');
+  expect((await talk('CUSTOMER_NOT_REACHABLE', 'en', ['tomorrow evening', 'haan'])).replies[1]).toContain('Book ho gaya');
+});

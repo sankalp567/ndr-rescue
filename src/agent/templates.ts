@@ -14,7 +14,7 @@ type Say = (v: Vars) => string;
 type T = Record<Lang, Say>;
 
 const LOCALE: Record<Lang, string> = { en: 'en-IN', hinglish: 'en-IN', hi: 'hi-IN', ta: 'ta-IN' };
-const REL: Record<Lang, [string, string, string]> = { en: ['today', 'tomorrow', 'day after tomorrow'], hinglish: ['aaj', 'kal', 'parson'], hi: ['आज', 'कल', 'परसों'], ta: ['இன்று', 'நாளை', 'நாளை மறுநாள்'] };
+const REL: Record<Lang, [string, string, string]> = { en: ['today', 'tomorrow', 'day after tomorrow'], hinglish: ['aaj', 'kal', 'parso'], hi: ['आज', 'कल', 'परसों'], ta: ['இன்று', 'நாளை', 'நாளை மறுநாள்'] };
 export const SLOT_NAMES: Record<Lang, Record<Slot, string>> = {
   en: { morning: 'morning', afternoon: 'afternoon', evening: 'evening' },
   hinglish: { morning: 'subah', afternoon: 'dopahar', evening: 'shaam' },
@@ -127,7 +127,7 @@ export const TEMPLATES = {
   confirm_prepaid: t(
     (v) => `I'll switch this order to online payment of ₹${v.amount} and send you a payment link.`, (v) => `Main is order ko ₹${v.amount} ke online payment par badal kar payment link bhej dunga.`, (v) => `मैं इस ऑर्डर को ₹${v.amount} के ऑनलाइन भुगतान पर बदलकर भुगतान लिंक भेज दूंगा।`, (v) => `இந்த ஆர்டரை ₹${v.amount} ஆன்லைன் கட்டணத்திற்கு மாற்றுகிறோம். கட்டண இணைப்பை அனுப்புவோம்.`),
   confirm_reattempt: t(
-    (v) => `So we'll deliver ${when(v, 'en')}.`, (v) => `To delivery ${when(v, 'hinglish')} ko karte hain.`, (v) => `तो डिलीवरी ${when(v, 'hi')} को करते हैं।`, (v) => `சரி, ${when(v, 'ta')} டெலிவரி செய்கிறோம்.`),
+    (v) => `So we'll deliver ${when(v, 'en')}.`, (v) => `Toh delivery ${when(v, 'hinglish')} ko karte hain.`, (v) => `तो डिलीवरी ${when(v, 'hi')} को करते हैं।`, (v) => `சரி, ${when(v, 'ta')} டெலிவரி செய்கிறோம்.`),
   confirm_rto: t(
     (v) => `We'll cancel the delivery and return your ${order(v)} order to the seller.`, (v) => `Delivery cancel karke aapka ${order(v)} order seller ko wapas bhej denge.`, (v) => `डिलीवरी रद्द करके आपका ${order(v)} ऑर्डर विक्रेता को वापस भेज देंगे।`, (v) => `டெலிவரியை ரத்து செய்து, உங்கள் ${order(v)} ஆர்டரை விற்பனையாளருக்குத் திருப்பி அனுப்புவோம்.`),
   confirm_not_ordered: t(

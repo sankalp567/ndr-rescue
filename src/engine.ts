@@ -149,7 +149,9 @@ export class Engine {
       const reading = opts.given ?? (await this.read(c, text, msg!.id));
       await event('message_understood', { message_id: msg!.id, by: reading.source, intents: [...reading.intents], day: reading.day, slot: reading.slot, language: reading.lang, topic: reading.topic ?? null, has_address: Boolean(reading.address.line1 || reading.address.pincode) });
       const brand = await this.brand(c.brand);
-      if (reading.lang && brand.languages.includes(reading.lang)) c.language = reading.lang;
+      // "Yes" and "ok" are everyone's words: on their own they don't mean someone has switched to English.
+      const bare = reading.lang === 'en' && c.language && reading.intents.size === 1 && (reading.intents.has('confirm') || reading.intents.has('deny')) && text.trim().split(/\s+/).length <= 2;
+      if (reading.lang && !bare && brand.languages.includes(reading.lang)) c.language = reading.lang;
       const client = await this.tenants.client(c.tenant_id);
       const out: string[] = [];
 
