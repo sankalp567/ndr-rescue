@@ -39,8 +39,8 @@ const paths = (...list: string[]) => new Set(list.map((x) => x.replace(' ', ' /a
 const GUEST_MAY = paths('GET /me', 'POST /logout', 'POST /demo', 'POST /lab', 'GET /report', 'GET /conversations', 'GET /conversations/:id', 'GET /metrics', 'GET /brands');
 /** And only on a chat they started themselves. They can read other visitors' demo chats, but not step into them. */
 const GUEST_MAY_ON_OWN = paths(...['takeover', 'handback', 'handled', 'remind', 'call', 'reply', 'action', 'lose-next'].map((x) => `POST /conversations/:id/${x}`));
-/** Test parcels per hour, for one visitor and for all of them. Each one can cost LLM calls. */
-const GUEST_LIMIT = { each: 30, all: 150 };
+/** Test parcels per hour, for one internet address (an office may share one) and for all of them. Each one can cost LLM calls. */
+const GUEST_LIMIT = { each: 60, all: 150 };
 
 export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; tenants: Tenants; sessions: Sessions; password: string; mainKey: string }) {
   const { db, engine } = o;

@@ -52,7 +52,7 @@ All of it works without a password, through **Try the demo**, except the last st
 2. Press **Break the TMS**, then confirm something. The TMS makes the change but we throw its answer away. The panel beside the phone shows it was sent twice with one key, and done once.
 3. **Open this chat as staff**, then *Take over*: the agent goes silent. Type "10% off" and the console warns before sending.
 4. **Voice call:** start another chat and press *Say nothing*: the one reminder arrives. Press *Still say nothing* and the phone rings, speaks and takes key presses.
-5. **Chats, Numbers and Brands** show every demo chat, the rescue rate, cost per rescue and each brand's settings. We played the first 12 demo chats ourselves so the pages aren't empty.
+5. **Chats, Numbers and Brands** show every demo chat, the rescue rate, cost per rescue and each brand's settings. We played the first demo chats ourselves so the pages aren't empty.
 6. **Proof, Failure lab:** the same failure against a simple retry, which books twice.
 7. **Proof, Play sample customers** (staff only): then see Numbers, under Test chats.
 
