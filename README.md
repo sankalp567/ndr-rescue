@@ -4,7 +4,7 @@
 
 An agent that messages customers whose cash-on-delivery parcel couldn't be delivered, fixes the problem in English, Hinglish, Hindi or Tamil, and writes the result to Dellivery's TMS **exactly once**, even when the TMS loses its response.
 
-**Live: [ndr-rescue-zeta.vercel.app](https://ndr-rescue-zeta.vercel.app)** Press **Try the demo**: no password needed. The staff console (customer chats, takeover, numbers, brand settings) needs the password sent with the submission.
+**Live: [ndr-rescue-zeta.vercel.app](https://ndr-rescue-zeta.vercel.app)** Press **Try the demo**: no password needed. You can be the customer, then open the ops console, take over the chat you started, and see the numbers. Without a password the console shows demo chats only; customers' chats and changes to brand settings stay with staff.
 
 Built for India AI Open, Round 2 (Forward Deployed Engineer).
 
@@ -12,6 +12,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 
 *A customer corrects their address in Hinglish. We throw away the TMS's answer on purpose, and it is still saved only once.*
 
+- [Architecture](ARCHITECTURE.md): the parts, how a write happens once, failures, trade-offs
 - [Discovery note](docs/discovery.md): users, metrics, scope, risks
 - [Design](docs/superpowers/specs/2026-12-21-ndr-rescue-design.md): decisions and why
 - [Build notes](docs/build-notes.md): what broke, where AI was used, code tour
@@ -28,7 +29,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 | M6 Masking, no promises, STOP | Done |
 | G1 Eval harness and cost per rescue | Done |
 | G2 Settings per brand | Done: tone, allowed actions, languages |
-| Bonus: voice call | Done as a browser call with a keypad menu, off by default. A real phone line needs a telephony account |
+| Bonus: voice call | Done as a call in the browser with a keypad menu. In the demo, press *Say nothing* twice. A real phone line needs a telephony account |
 | Bonus: pincode check, Hindi and Tamil script | Done |
 | Deployment | Live on Vercel with a Neon Postgres database; `render.yaml` is ready as an alternative |
 
@@ -45,14 +46,15 @@ node --env-file=.env --import tsx src/server.ts
 The ops console is at `/`. Customer chat is at `/c/<conversation id>`.
 
 ### A five-minute tour
-Steps 1, 2 and 5 work without a password, through **Try the demo**.
+All of it works without a password, through **Try the demo**, except the last step.
 
 1. **Try it** opens first. Press *Start a chat*, then type as the customer or pick a suggestion.
 2. Press **Break the TMS**, then confirm something. The TMS makes the change but we throw its answer away. The panel beside the phone shows it was sent twice with one key, and done once.
 3. **Open this chat as staff**, then *Take over*: the agent goes silent. Type "10% off" and the console warns before sending.
-4. **Voice call:** in a test chat, press *Send the reminder*, then *Call the customer*, and open *Write as the customer*. It rings, speaks and takes key presses.
-5. **Proof, Failure lab:** the same failure against a simple retry, which books twice.
-6. **Proof, Play sample customers:** then see Numbers, under Test chats.
+4. **Voice call:** start another chat and press *Say nothing*: the one reminder arrives. Press *Still say nothing* and the phone rings, speaks and takes key presses.
+5. **Chats, Numbers and Brands** show every demo chat, the rescue rate, cost per rescue and each brand's settings. We played the first 12 demo chats ourselves so the pages aren't empty.
+6. **Proof, Failure lab:** the same failure against a simple retry, which books twice.
+7. **Proof, Play sample customers** (staff only): then see Numbers, under Test chats.
 
 ```bash
 npm test            # unit, failure and API tests
@@ -135,7 +137,7 @@ For a customer who ignores the one reminder. Their chat page rings, speaks in th
 - A message that may contain an address never goes to the LLM; it is read by our own parser.
 - **Known limit:** a person or place we don't recognise ("give it to Ramesh") could still pass through the mask.
 - TMS keys are encrypted at rest.
-- A demo visitor can see only test chats, and only through a list of allowed requests on the server. All visitors together can start 150 test parcels an hour. `GUEST_DEMO=false` turns the open demo off.
+- A visitor without the password sees demo chats only, and can act only on those they started. The server enforces this from a list of allowed requests. Visitors can read each other's demo chats, and the page tells them not to type real details. All visitors together can start 150 test parcels an hour. `GUEST_DEMO=false` turns the open demo off.
 
 ## Assumptions
 Delivery windows are 9 to 12, 12 to 4 and 4 to 8 IST. The cost card assumes ₹90 per US dollar and ₹0.15 per message; both can be edited on the page. "Rescued" means a delivery was booked, because the sandbox doesn't report whether it succeeded.
