@@ -3,7 +3,7 @@
   "framework": null,
   "installCommand": "npm ci --include=dev",
   "buildCommand": "node scripts/build-vercel.mjs",
-  "regions": ["sin1"],
+  "regions": ["iad1"],
   "schedules": {
     "reminders": { "schedule": "*/15 * * * *", "path": "/api/tick" }
   }

@@ -21,6 +21,9 @@ services:
         generateValue: true
       - key: TMS_API_KEY
         sync: false
+      # Set one of these two and leave the other empty
+      - key: GEMINI_API_KEY
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: OPS_PASSWORD

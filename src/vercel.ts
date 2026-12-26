@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ClaudeReader } from './agent/llm.ts';
+import { createReader } from './agent/llm.ts';
 import { buildApp, logError } from './app.ts';
 import { background } from './background.ts';
 import { config } from './config.ts';
@@ -13,7 +13,7 @@ import { tick } from './tick.ts';
 async function start() {
   if (!config.databaseUrl) throw new Error('DATABASE_URL is not set');
   const db = await openDb({ url: config.databaseUrl }), tenants = new Tenants(db);
-  const engine = new Engine(db, tenants, config.llmEnabled ? new ClaudeReader(db) : null);
+  const engine = new Engine(db, tenants, createReader(db));
   let main: Parameters<typeof tick>[2];
   if (config.intakeEnabled && config.tmsApiKey) {
     const t = await tenants.register(config.tmsApiKey, 'main');

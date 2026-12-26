@@ -79,7 +79,8 @@ type Opened = Db & { exec(sql: string): Promise<void> };
 
 function openPg(url: string): Opened {
   pg.types.setTypeParser(20, Number); // bigint ids fit in a JS number here
-  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX) || 10 });
+  // "require" already means full checking in this driver; saying so keeps it that way and stops a warning on every start.
+  const pool = new pg.Pool({ connectionString: url.replace(/sslmode=(prefer|require|verify-ca)\b/, 'sslmode=verify-full'), max: Number(process.env.DB_POOL_MAX) || 10 });
   pool.on('error', (e) => console.error('postgres pool error', e.message));
   return {
     shared: true,

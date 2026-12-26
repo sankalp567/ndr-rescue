@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { ClaudeReader } from '../src/agent/llm.ts';
+import { createReader } from '../src/agent/llm.ts';
 import { buildApp } from '../src/app.ts';
 import { config } from '../src/config.ts';
 import { openDb } from '../src/db.ts';
@@ -28,7 +28,7 @@ const items = [...samples, ...TUNE.map(fromHard('hard: tuned')), ...ROUND_2.map(
 
 const [db, tms] = await Promise.all([openDb(), startFakeTms({ now: () => NOW })]);
 const tenants = new Tenants(db, (k) => new TmsClient(k, { baseUrl: tms.url, perMinute: 1e6, timeoutMs: 1000 }));
-const engine = new Engine(db, tenants, config.llmEnabled ? new ClaudeReader(db) : null, () => NOW);
+const engine = new Engine(db, tenants, createReader(db), () => NOW);
 const app = buildApp({ db, engine, tenants, evalHooks: true });
 Object.assign(tms.faults, { randomLose: 0.2, randomFail: 0.1 });
 

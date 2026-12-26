@@ -6,7 +6,7 @@ dist
 *.log
 
 # Client material from the organisers, kept out of the public repo
-*-dellivery_pack_v1/
+*dellivery_pack*
 .vercel
 .env*
 !.env.example

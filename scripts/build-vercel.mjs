@@ -15,7 +15,7 @@ await bundle({
 });
 for (const dir of ['evals/data', 'evals/results']) cpSync(dir, `${fn}/${dir}`, { recursive: true });
 writeFileSync(`${fn}/package.json`, '{"type":"module"}');
-writeFileSync(`${fn}/.vc-config.json`, JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 300, regions: ['sin1'] }));
+writeFileSync(`${fn}/.vc-config.json`, JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 300, regions: ['iad1'] /* beside the database: a reply needs many queries but only one trip from the customer */ }));
 // The function isn't called "index", which would take over the home page. Files first (the console), then everything else goes to the app.
 writeFileSync(`${out}/config.json`, JSON.stringify({ version: 3, routes: [{ handle: 'filesystem' }, { src: '/(.*)', dest: '/server' }] }));
 console.log('Vercel build ready');

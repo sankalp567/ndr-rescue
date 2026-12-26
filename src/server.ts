@@ -1,4 +1,4 @@
-import { ClaudeReader } from './agent/llm.ts';
+import { createReader } from './agent/llm.ts';
 import { buildApp, logError } from './app.ts';
 import { config } from './config.ts';
 import { openDb } from './db.ts';
@@ -9,7 +9,7 @@ import { Tenants } from './tenants.ts';
 
 const db = await openDb({ url: config.databaseUrl, dataDir: config.dataDir });
 const tenants = new Tenants(db);
-const engine = new Engine(db, tenants, config.llmEnabled ? new ClaudeReader(db) : null);
+const engine = new Engine(db, tenants, createReader(db));
 let intake: Intake | undefined;
 if (config.intakeEnabled && config.tmsApiKey) {
   const t = await tenants.register(config.tmsApiKey, 'main');
