@@ -67,6 +67,15 @@ test('an outage leaves it open, and the background job finishes it once', async 
   expect((await runDecision(db, client, s.id, soon())).status).toBe('done');
   expect(s.booked()).toBe(1);
 });
+test('in an outage the customer is not kept waiting until the deadline', async () => {
+  const s = await setup([slot()]), started = Date.now();
+  tms.faults.fail = 1000;
+  const r = await runDecision(db, client, s.id, soon(80_000));
+  tms.resetFaults();
+  expect(r.status).toBe('open');
+  expect(r.writes[0]!.attempts).toBe(8);
+  expect(Date.now() - started).toBeLessThan(35_000);
+}, 40_000);
 test('a crash after the write landed does not book again', async () => {
   const s = await setup([slot()]);
   const [w] = await db.q(`select * from tms_writes where decision_id = $1`, [s.id]);

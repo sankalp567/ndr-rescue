@@ -16,6 +16,7 @@ import { Player } from '../play.ts';
 import { hash, type Tenants } from '../tenants.ts';
 import { SLOTS, validDays } from '../time.ts';
 import { TmsError } from '../tms/client.ts';
+import { PRACTICE } from '../tms/practice.ts';
 
 const REASONS = ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'FUTURE_DELIVERY_REQUESTED', 'COD_NOT_READY', 'CUSTOMER_REFUSED'] as const;
 const VIEWS: Record<string, string> = {
@@ -31,18 +32,27 @@ const Brand = z.object({ tone: z.enum(TONES), allowed: z.array(z.enum(['reattemp
 const Action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reattempt'), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), slot: z.enum(SLOTS) }), z.object({ action: z.literal('rto') })]);
 const SESSION_HOURS = 12;
+/** All a visitor without the password may do. Anything new is closed to them until it is added here. */
+const GUEST_MAY = new Set(['GET /me', 'POST /logout', 'POST /demo', 'GET /conversations/:id', 'POST /conversations/:id/lose-next', 'POST /lab', 'GET /report'].map((x) => x.replace(' ', ' /api/ops')));
+/** Test parcels per hour, for one visitor and for all of them. Each one can cost LLM calls. */
+const GUEST_LIMIT = { each: 30, all: 150 };
+interface Session { name: string; guest?: boolean; until: number }
 
 export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; tenants: Tenants; password: string; mainKey: string }) {
   const { db, engine } = o;
   const sign = (body: string) => createHmac('sha256', `${config.appSecret}|${o.password}|ops-session`).update(body).digest('base64url');
   const same = (a: string, b: string) => { const x = Buffer.from(hash(a)), y = Buffer.from(hash(b)); return timingSafeEqual(x, y); };
   const cookie = (value: string, age: number) => `ops=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
-  function who(req: FastifyRequest): string | null {
+  function who(req: FastifyRequest): Session | null {
     const [body, mac] = (req.headers.cookie?.match(/(?:^|;\s*)ops=([\w.-]+)/)?.[1] ?? '').split('.');
     if (!body || !mac || !same(mac, sign(body))) return null;
-    const s = JSON.parse(Buffer.from(body, 'base64url').toString());
-    return s.until > Date.now() ? s.name : null;
+    const s: Session = JSON.parse(Buffer.from(body, 'base64url').toString());
+    return s.until > Date.now() ? s : null;
   }
+  const open = (reply: FastifyReply, s: Omit<Session, 'until'>) => {
+    const body = Buffer.from(JSON.stringify({ ...s, until: Date.now() + SESSION_HOURS * 3600_000 })).toString('base64url');
+    return reply.header('set-cookie', cookie(`${body}.${sign(body)}`, SESSION_HOURS * 3600)).send({ name: s.name });
+  };
   const failures = new Map<string, { n: number; until: number }>();
 
   app.post('/api/ops/login', async (req, reply) => {
@@ -55,17 +65,25 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
       return reply.code(401).send({ error: 'That password is wrong.' });
     }
     failures.delete(req.ip);
-    const body = Buffer.from(JSON.stringify({ name: b.data.name, until: Date.now() + SESSION_HOURS * 3600_000 })).toString('base64url');
-    return reply.header('set-cookie', cookie(`${body}.${sign(body)}`, SESSION_HOURS * 3600)).send({ name: b.data.name });
+    return open(reply, { name: b.data.name });
   });
+  if (config.guestDemo) app.post('/api/ops/guest', async (_req, reply) => open(reply, { name: 'Guest', guest: true }));
 
   app.register(async (r) => {
     r.decorateRequest('ops', '');
     r.addHook('onRequest', async (req, reply) => {
-      const name = who(req);
-      if (!name) return reply.code(401).send({ error: 'Sign in first.' });
-      (req as any).ops = name;
+      const s = who(req);
+      if (!s) return reply.code(401).send({ error: 'Sign in first.' });
+      if (s.guest && !GUEST_MAY.has(`${req.method} ${req.routeOptions.url}`)) return reply.code(403).send({ error: 'Sign in to use this.' });
+      (req as any).ops = s;
     });
+    const isGuest = (req: FastifyRequest) => Boolean(((req as any).ops as Session).guest);
+    const spend = async (req: FastifyRequest) => {
+      if (!isGuest(req)) return;
+      const me = hash(req.ip), [n] = await db.q(`select count(*)::int as all, count(*) filter (where who = $1)::int as mine from guest_uses where at > now() - interval '1 hour'`, [me]);
+      if (n!.mine >= GUEST_LIMIT.each || n!.all >= GUEST_LIMIT.all) throw new OpsError('The open demo has reached its limit for this hour. Try again later, or sign in.');
+      await db.q(`insert into guest_uses (who) values ($1)`, [me]);
+    };
     r.setErrorHandler((e: any, req, reply) => {
       if (e instanceof OpsError) return reply.code(409).send({ error: e.message });
       if (e instanceof z.ZodError || (e.statusCode && e.statusCode < 500)) return reply.code(400).send({ error: 'That request is not valid.' });
@@ -73,9 +91,9 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
       logError(`${req.method} ${req.routeOptions.url}`, e);
       return reply.code(500).send({ error: 'Something went wrong on our side. Try again.' });
     });
-    const by = (req: FastifyRequest) => (req as any).ops as string, id = (req: FastifyRequest) => (req.params as any).id as string;
+    const by = (req: FastifyRequest) => ((req as any).ops as Session).name, id = (req: FastifyRequest) => (req.params as any).id as string;
 
-    r.get('/me', async (req) => ({ name: by(req), days: validDays(new Date()), llm: config.llmEnabled ? config.llmModel : null, sandbox: Boolean(o.mainKey) }));
+    r.get('/me', async (req) => ({ name: by(req), guest: isGuest(req), days: validDays(new Date()), llm: config.llmEnabled ? config.llmModel : null }));
     r.post('/logout', async (_req, reply) => reply.header('set-cookie', cookie('', 0)).send({ ok: true }));
 
     r.get('/conversations', async (req) => {
@@ -99,7 +117,7 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
 
     r.get('/conversations/:id', async (req, reply) => {
       const [c] = await db.q(`select * from conversations where id = $1`, [id(req)]);
-      if (!c) return reply.code(404).send({ error: 'This chat no longer exists.' });
+      if (!c || (isGuest(req) && c.channel !== 'eval')) return reply.code(404).send({ error: 'This chat no longer exists.' });
       const [messages, timeline, decisions, llm] = await Promise.all([
         db.q(`select id, direction, author, body, created_at from messages where conversation_id = $1 order by id`, [c.id]),
         db.q(`select id, kind, detail, at from events where tenant_id = $1 and awb = $2 and (conversation_id = $3 or conversation_id is null) order by id`, [c.tenant_id, c.awb, c.id]),
@@ -110,7 +128,7 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
       ]);
       const { ndr, tone: _, ...shipment } = c.shipment;
       return {
-        id: c.id, awb: c.awb, brand: c.brand, channel: c.channel, reason_code: c.reason_code, language: c.language, status: c.status, needs_ops: c.needs_ops, ops_reason: c.ops_reason, assignee: c.assignee,
+        id: c.id, awb: c.awb, brand: c.brand, channel: c.channel, practice: c.tenant_id === PRACTICE, reason_code: c.reason_code, language: c.language, status: c.status, needs_ops: c.needs_ops, ops_reason: c.ops_reason, assignee: c.assignee,
         customer_name: c.customer_name, phone: c.phone, created_at: c.created_at, resolved_at: c.resolved_at, reminded_at: c.reminded_at,
         can_call: c.status === 'active' && !c.resolved_at && c.reminded_at && (!c.last_inbound_at || c.last_inbound_at < c.last_outbound_at) && !(await db.q(`select 1 from calls where conversation_id = $1`, [c.id])).length,
         can_remind: c.status === 'active' && !c.reminded_at && !c.resolved_at && (!c.last_inbound_at || c.last_inbound_at < c.last_outbound_at),
@@ -161,26 +179,24 @@ export function opsRoutes(app: FastifyInstance, o: { db: Db; engine: Engine; ten
       return { ok: true };
     });
 
-    // --- proof: things a visitor can try on the real sandbox
-    const sandbox = async () => {
-      if (!o.mainKey) throw new OpsError('Set TMS_API_KEY to use the sandbox.');
-      return o.tenants.register(o.mainKey, 'main');
-    };
+    // --- things a visitor can try, on the sandbox or on our practice TMS when the sandbox is down
     let labBusy = false;
     r.post('/lab', async (req) => {
-      const b = z.object({ fault: z.enum(FAULTS), naive: z.boolean().default(false) }).parse(req.body), t = await sandbox();
+      const b = z.object({ fault: z.enum(FAULTS), naive: z.boolean().default(false) }).parse(req.body);
       if (labBusy) throw new OpsError('A test is already running. Wait for it to finish.');
+      await spend(req);
       labBusy = true;
-      try { return await runLab(db, o.tenants, t.id, o.mainKey, b.fault, b.naive); } finally { labBusy = false; }
+      try { return await runLab(db, o.tenants, o.mainKey, b.fault, b.naive); } finally { labBusy = false; }
     });
     r.post('/demo', async (req) => {
-      const b = z.object({ reason: z.enum(REASONS), language: z.enum(LANGS) }).parse(req.body), t = await sandbox();
-      const ndr = await t.client.createSandboxNdr({ reason_code: b.reason, language: b.language, customer_name: 'Kavya Sharma' });
-      return { id: (await engine.start({ tenantId: t.id, ndr, channel: 'eval' })).id };
+      const b = z.object({ reason: z.enum(REASONS), language: z.enum(LANGS) }).parse(req.body);
+      await spend(req);
+      const { tenantId, ndr } = await o.tenants.testParcel(o.mainKey, { reason_code: b.reason, language: b.language, customer_name: 'Kavya Sharma' });
+      return { id: (await engine.start({ tenantId, ndr, channel: 'eval' })).id };
     });
-    const player = new Player(engine, db);
+    const player = new Player(engine, db, o.tenants);
     r.get('/play', () => player.state());
-    r.post('/play', async () => { const t = await sandbox(); return player.start(t.id, t.client, (e) => logError('play', e)); });
+    r.post('/play', async () => player.start(o.mainKey, (e) => logError('play', e)));
     r.post('/conversations/:id/lose-next', async (req) => {
       const c = await engine.load(id(req));
       if (!c || c.channel !== 'eval') throw new OpsError('This only works on test chats.');

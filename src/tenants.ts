@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { config } from './config.ts';
 import type { Db } from './db.ts';
-import { TmsClient } from './tms/client.ts';
+import { type Ndr, TmsClient, TmsError } from './tms/client.ts';
+import { PRACTICE, practiceClient } from './tms/practice.ts';
 
 const secret = () => {
   if (!config.appSecret && process.env.NODE_ENV === 'production') throw new Error('APP_SECRET must be set in production');
@@ -34,11 +35,35 @@ export class Tenants {
     return { id, client: this.clients.get(id)! };
   }
   async client(id: string): Promise<TmsClient> {
+    if (id === PRACTICE) return (await this.practice()).client;
     if (!this.clients.has(id)) {
       const [t] = await this.db.q(`select key_cipher from tenants where id = $1`, [id]);
       if (!t) throw new Error('unknown tenant');
       this.clients.set(id, this.make(decrypt(t.key_cipher)));
     }
     return this.clients.get(id)!;
+  }
+  private async practice(): Promise<{ id: string; client: TmsClient }> {
+    if (!this.clients.has(PRACTICE)) {
+      await this.db.q(`insert into tenants (id, key_cipher, kind) values ($1, '', 'practice') on conflict (id) do nothing`, [PRACTICE]);
+      this.clients.set(PRACTICE, practiceClient(this.db));
+    }
+    return { id: PRACTICE, client: this.clients.get(PRACTICE)! };
+  }
+
+  private sandboxDownUntil = 0;
+  /** A fresh parcel for a demo: from the sandbox, or from our practice TMS if the sandbox isn't taking changes. */
+  async testParcel(key: string, input: { reason_code: string; language: string; customer_name: string }): Promise<{ tenantId: string; client: TmsClient; ndr: Ndr }> {
+    if (key && Date.now() > this.sandboxDownUntil) {
+      const t = await this.register(key, 'main');
+      try {
+        return { tenantId: t.id, client: t.client, ndr: await t.client.createSandboxNdr(input, 3) };
+      } catch (e) {
+        if (!(e instanceof TmsError)) throw e;
+        this.sandboxDownUntil = Date.now() + 60_000; // so the next visitor doesn't wait to find out
+      }
+    }
+    const t = await this.practice();
+    return { tenantId: t.id, client: t.client, ndr: await t.client.createSandboxNdr(input) };
   }
 }

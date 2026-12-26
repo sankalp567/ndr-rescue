@@ -45,9 +45,9 @@ test('background jobs run once however many copies ask', async () => {
   expect(did.sort()).toEqual(['jobs', 'sweep']);
 });
 test('progress of the sample customers is visible from every copy', async () => {
-  const a = copy(), b = copy(), { id, client } = await a.tenants.register('copies', 'main');
-  await new Player(a.engine, db).start(id, client, () => {}, 3);
-  const seen = new Player(b.engine, db);
+  const a = copy(), b = copy();
+  await new Player(a.engine, db, a.tenants).start('copies', () => {}, 3);
+  const seen = new Player(b.engine, db, b.tenants);
   expect((await seen.state()).total).toBe(3);
   for (let i = 0; i < 200 && (await seen.state()).running; i++) await new Promise((r) => setTimeout(r, 25));
   expect(await seen.state()).toMatchObject({ done: 3, failed: 0, running: false });

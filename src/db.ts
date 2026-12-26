@@ -51,6 +51,8 @@ create table if not exists llm_calls (
 create table if not exists locks (name text primary key, holder text not null, until timestamptz not null);
 create table if not exists notes (name text primary key, value jsonb not null);
 create table if not exists demo_faults (awb text primary key);
+create table if not exists practice_parcels (awb text primary key, ndr jsonb not null, parcel jsonb not null, replays jsonb not null default '{}');
+create table if not exists guest_uses (id bigserial primary key, who text not null, at timestamptz not null default now());
 create table if not exists opt_outs (
   scope text primary key, conversation_id text, at timestamptz not null default now());
 alter table conversations add column if not exists assignee text;

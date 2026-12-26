@@ -91,10 +91,13 @@ export class TmsClient {
     this.limiter = o.limiter ?? new RateLimiter(o.perMinute ?? config.tmsPerMinute);
   }
 
+  /** The same connection, for the failure lab to disturb. */
+  get fetch(): typeof fetch { return this.o.fetch ?? fetch; }
+
   /** One HTTP attempt. Never throws and never retries: callers decide what an unknown result means. */
   private async once(method: string, path: string, body?: unknown, idemKey?: string): Promise<Reply> {
     try {
-      const res = await (this.o.fetch ?? fetch)(this.baseUrl + path, {
+      const res = await this.fetch(this.baseUrl + path, {
         method,
         headers: {
           authorization: `Bearer ${this.key}`,
@@ -155,15 +158,15 @@ export class TmsClient {
     return answer;
   }
   /** Sandbox helper for demos and live checks. */
-  async createSandboxNdr(input: { reason_code: string; language: string; customer_name: string }): Promise<Ndr> {
-    for (let n = 0; n < 6; n++) {
+  async createSandboxNdr(input: { reason_code: string; language: string; customer_name: string }, tries = 6): Promise<Ndr> {
+    for (let failed = 0, until = Date.now() + 60_000; failed < tries && Date.now() < until; ) {
       await this.limiter.take(PRIORITY.customer);
       const r = await this.once('POST', '/v1/sandbox/ndr', input);
       if (r.kind === 'ok') return r.body;
       if (r.kind === 'rejected') throw new TmsError(r.code, r.message);
-      await sleep(r.kind === 'limited' ? r.retryAfterMs : backoff(n));
+      await sleep(r.kind === 'limited' ? r.retryAfterMs : backoff(failed++));
     }
-    throw new TmsError('UNAVAILABLE', 'could not create a sandbox NDR');
+    throw new TmsError('UNAVAILABLE', 'the sandbox is not creating parcels');
   }
   /** Tells the TMS where to send new NDRs. Safe to repeat. */
   async registerWebhook(url: string): Promise<void> {

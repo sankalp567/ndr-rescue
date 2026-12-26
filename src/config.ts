@@ -36,6 +36,8 @@ export const config = {
   reminderMinutes: num('REMINDER_MINUTES', 30),
   handoffMinutes: num('HANDOFF_MINUTES', 60),
   sweepMinutes: num('SWEEP_MINUTES', env.VERCEL ? 60 : 5) /* a full sweep holds a paid-for copy for minutes; the webhook covers the gap */,
+  /** "Try the demo" without a password: test chats and the failure lab, never customers or staff actions. */
+  guestDemo: env.GUEST_DEMO !== 'false',
   /** The console stays off until this is set. */
   opsPassword: (env.OPS_PASSWORD ?? '').trim(), // a pasted value can bring a line break along
   /** Assumptions for the cost card, shown as such in the console. */

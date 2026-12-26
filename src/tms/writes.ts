@@ -51,6 +51,8 @@ export async function openDecision(db: Db, d: { conversationId: string; tenantId
 }
 
 const LEASE_MS = 90_000;
+/** This many failures in a row is an outage, not bad luck. Stop making the customer wait (about 20 seconds) and go on in the background. */
+const GIVE_UP = 8;
 
 /** Runs a decision's writes in order until all are settled or time runs out. Safe to call again at any time. */
 export async function runDecision(db: Db, client: TmsClient, id: string, deadline: number, known: Shipment | null = null): Promise<DecisionResult> {
@@ -85,8 +87,8 @@ export async function runDecision(db: Db, client: TmsClient, id: string, deadlin
 }
 
 async function runWrite(db: Db, client: TmsClient, d: any, w: WriteRow, deadline: number): Promise<{ status: 'done' | 'open' | 'rejected'; shipment?: Shipment }> {
-  let mismatch = false;
-  for (let n = 0; Date.now() < deadline && !mismatch; n++) {
+  let mismatch = false, silent = 0;
+  for (let n = 0; Date.now() < deadline && !mismatch && silent < GIVE_UP; n++) {
     await db.q(`update tms_writes set attempts = attempts + 1 where id = $1`, [w.id]);
     let r = await client.write(d.awb, w.action, w.payload, w.idem_key, deadline);
     // The demo's "Break the TMS" button: the write really happened, but we act as if its answer never came.
@@ -105,6 +107,7 @@ async function runWrite(db: Db, client: TmsClient, d: any, w: WriteRow, deadline
       await logEvent(db, { tenantId: d.tenant_id, awb: d.awb, conversationId: d.conversation_id, kind: 'tms_write_rejected', detail: { action: w.action, code: r.code } });
       return { status: 'rejected' };
     }
+    if (r.kind === 'unknown') silent++;
     const wait = r.kind === 'limited' ? r.retryAfterMs : backoff(n);
     await failed(db, d, w, r.kind === 'limited' ? 'rate limited' : r.error);
     if (Date.now() + wait >= deadline) break;
