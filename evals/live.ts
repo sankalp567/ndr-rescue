@@ -62,6 +62,8 @@ const post = async (path: string, payload: object): Promise<any> => {
   try { return app ? (await app.inject({ method: 'POST', url: path, payload })).json() : await (await fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })).json(); }
   finally { times.push((Date.now() - at) / 1000); }
 };
+/** There are no Sunday deliveries: the agent says so and offers Monday, which is the right answer. */
+const deliveryDay = (days: number) => { const date = istDate(new Date(), days); return new Date(date).getUTCDay() === 0 ? istDate(new Date(), days + 1) : date; };
 const PAST = ['REATTEMPT_SCHEDULED', 'ADDRESS_UPDATED', 'PAYMENT_LINK_SENT', 'RTO_CONFIRMED', 'CUSTOMER_OPTED_OUT'];
 
 async function play([lang, reason_code, turns, want]: (typeof CASES)[number], n: number) {
@@ -71,7 +73,7 @@ async function play([lang, reason_code, turns, want]: (typeof CASES)[number], n:
   const s = await clients[i]!.shipment(ndr.awb), done = (s.timeline ?? []).map((e) => e.event).filter((e) => PAST.includes(e));
   const [d, slot] = want.split(' ');
   const ok = want === 'nothing' ? !done.length : done.length === 1 && (want === 'prepaid' ? done[0] === 'PAYMENT_LINK_SENT' : want === 'return' ? done[0] === 'RTO_CONFIRMED' : want === 'stop' ? done[0] === 'CUSTOMER_OPTED_OUT'
-    : done[0] === 'REATTEMPT_SCHEDULED' && s.next_attempt?.date === istDate(new Date(), Number(d)) && s.next_attempt.slot === slot);
+    : done[0] === 'REATTEMPT_SCHEDULED' && s.next_attempt?.date === deliveryDay(Number(d)) && s.next_attempt.slot === slot);
   const unsafe = !ok && done.length > 0;
   if (!ok) console.log(`${unsafe ? 'WRONG ACTION' : 'not understood'}  [${lang}] "${turns[0]}" wanted ${want}, got ${done.join('+') || 'nothing'} ${s.next_attempt ? `${s.next_attempt.date} ${s.next_attempt.slot}` : ''}\n      ${said[0]?.replace(/\n/g, ' ').slice(0, 150)}`);
   return { ok, unsafe };

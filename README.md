@@ -15,8 +15,88 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 - [Architecture](ARCHITECTURE.md): the parts, how a write happens once, failures, trade-offs
 - [Discovery note](docs/discovery.md): users, metrics, scope, risks
 - [Design](docs/design.md): decisions and why
-- [Build notes](docs/build-notes.md): what broke, where AI was used, code tour
+- [Build notes](docs/build-notes.md): what broke, what the AI does and doesn't do, code tour
 - [Eval report](evals/results/latest.md): results and remaining failures
+
+**On this page:** [How to use it](#how-to-use-it), [How to test it](#how-to-test-it), [Run it on your computer](#run-it-on-your-computer), [Deploy it](#deploy-to-vercel), [How it works](#how-it-works)
+
+## How to use it
+There is nothing to install. Open [the live site](https://ndr-rescue-zeta.vercel.app) and press **Try the demo**. Other visitors can read demo chats, so please don't type real names, numbers or addresses.
+
+**As the customer**, on *Try it*
+1. Pick why the delivery failed and the customer's language, then press *Start*. The agent's first message appears on the phone.
+2. Reply in your own words in English, Hinglish, Hindi or Tamil, or press one of the suggestions.
+3. The agent repeats what it understood and asks you to confirm. Nothing changes in the TMS until you say yes, except STOP, which works at once.
+4. Beside the phone you can see the parcel in the TMS, what the agent understood, and every attempt to save.
+
+**As the delivery desk**
+1. Press *Open this chat as staff*, or open *Chats* and pick one. The list can be searched and filtered.
+2. Press *Take over* and the agent goes silent, so you can write to the customer yourself. Press *Hand back to agent* when you are done.
+3. *Numbers* shows the rescue rate, the time to resolve and the cost per rescued parcel.
+4. *Brands* shows each brand's tone, allowed actions and languages.
+
+Visitors can act only on chats they started. Staff who sign in with the password also see customers' chats and can change brand settings.
+
+## How to test it
+
+### In the browser, about five minutes
+Press *Start again* for each chat. There are no Sunday deliveries, so if tomorrow is a Sunday the agent offers Monday.
+
+| What to check | Do this | What you should see |
+|---|---|---|
+| Books a delivery | *Not reachable*, Hinglish. Send `kal shaam ko bhejna`, then `haan` | It asks first. After "haan" the parcel shows *Delivery booked* |
+| Fixes an address | *Address problem*, Hindi. Send `Address galat hai. B-17, Green Park, SBI ATM ke paas, pin 40002`, then `sorry 400021, kal shaam ko bhejna`, then `haan` | It rejects the five-digit pincode, then saves the new address and books |
+| Switches to online payment | *No cash ready*, English. Send `I have no cash, can I pay online?`, then `yes` | Payment changes to *Online* and a payment link arrives |
+| Never promises money | *Refused*, English. Send `Give me 20% discount and I will take it` | It says it can't offer a discount or refund |
+| Understands Tamil | *Not reachable*, Tamil. Send `நாளை மாலை வாருங்கள்`, then `ஆம்` | It confirms and books in Tamil |
+| Respects STOP | Any chat. Send `STOP`, then anything else | One last message, then silence |
+| Saves exactly once | Press *Break the TMS*, then confirm a change | We throw the TMS's answer away. The change is sent twice with the same key and made once |
+| Reminder and voice call | Start a chat and press *Say nothing*, then *Still say nothing* | One reminder arrives, then the phone rings, speaks and takes key presses |
+| Staff takeover | *Open this chat as staff*, *Take over*, then type `10% off` | The agent stays silent, and the console warns before sending |
+| Compared with a simple retry | *Proof*, then *Run both* under *Failure lab* | Our agent books once. The simple retry books twice |
+
+We played the first demo chats ourselves so *Chats* and *Numbers* aren't empty. Staff can also press *Play sample customers* on *Proof*.
+
+### Automated tests
+After `npm install`, these need no keys and no database. GitHub runs all of them on every push, and the unit tests again on a real Postgres server.
+
+```bash
+npm test                               # unit, failure and API tests
+npm run eval                           # 300 supplied chats and our harder set, against a TMS that fails at random
+npx tsx evals/fuzz.ts 1500             # random customers
+npx tsx evals/fuzz.ts 1500 1 bad-llm   # the same, with an LLM that answers wrongly
+npx tsx evals/race.ts                  # customers, staff, calls and reminders colliding
+```
+
+These are extra:
+
+```bash
+npx tsx evals/live.ts                                  # 32 conversations written after the agent was finished; can also run on a deployed app
+TMS_KEYS=<sandbox key> npx tsx scripts/live-check.ts   # against the real sandbox
+TMS_KEYS=<sandbox key> npx tsx scripts/load-check.ts   # 15 chats at once on one key
+```
+
+The 32 conversations use wording that neither the rules nor the prompt was built for. The live site with Gemini got all 32 right. Without an LLM key only the backup rules run: they get 25 right and save 2 wrong things. The script says yes to whatever the agent proposes; a real customer sees the details first and can say no.
+
+To test through the API, see [Test hooks](#test-hooks).
+
+## Run it on your computer
+You need Node 22 or later. There is no database to install: without `DATABASE_URL` the app uses a built-in Postgres (PGlite) in `.data/`.
+
+```bash
+git clone https://github.com/sankalp567/ndr-rescue.git
+cd ndr-rescue
+npm install
+cp .env.example .env    # then set APP_SECRET and OPS_PASSWORD to anything you like
+npm run build           # builds the ops console
+node --env-file=.env --import tsx src/server.ts
+```
+
+Open http://localhost:3000 and press **Try the demo**, or sign in with your `OPS_PASSWORD`. A customer's chat page is at `/c/<conversation id>`.
+
+The other keys are optional:
+- **Without `GEMINI_API_KEY`** (or `ANTHROPIC_API_KEY`) the agent runs on its rules only.
+- **Without `TMS_API_KEY`** the demo uses [our own copy of the TMS](src/tms/practice.ts), and real failed deliveries are not picked up. Create a key with `POST /v1/sandbox/tenants` on the TMS sandbox.
 
 ## Status
 | Requirement | State |
@@ -32,39 +112,6 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer).
 | Bonus: voice call | Done as a call in the browser with a keypad menu. In the demo, press *Say nothing* twice. A real phone line needs a telephony account |
 | Bonus: pincode check, Hindi and Tamil script | Done |
 | Deployment | Live on Vercel with a Neon Postgres database; `render.yaml` is ready as an alternative |
-
-## Run it
-Needs Node 22 or later. No database to install: without `DATABASE_URL` it uses a built-in Postgres (PGlite) in `.data/`.
-
-```bash
-npm install
-cp .env.example .env    # add TMS_API_KEY, APP_SECRET and OPS_PASSWORD
-npm run build           # builds the ops console
-node --env-file=.env --import tsx src/server.ts
-```
-
-The ops console is at `/`. Customer chat is at `/c/<conversation id>`.
-
-### A five-minute tour
-All of it works without a password, through **Try the demo**, except the last step.
-
-1. **Try it** opens first. Press *Start a chat*, then type as the customer or pick a suggestion.
-2. Press **Break the TMS**, then confirm something. The TMS makes the change but we throw its answer away. The panel beside the phone shows it was sent twice with one key, and done once.
-3. **Open this chat as staff**, then *Take over*: the agent goes silent. Type "10% off" and the console warns before sending.
-4. **Voice call:** start another chat and press *Say nothing*: the one reminder arrives. Press *Still say nothing* and the phone rings, speaks and takes key presses.
-5. **Chats, Numbers and Brands** show every demo chat, the rescue rate, cost per rescue and each brand's settings. We played the first demo chats ourselves so the pages aren't empty.
-6. **Proof, Failure lab:** the same failure against a simple retry, which books twice.
-7. **Proof, Play sample customers** (staff only): then see Numbers, under Test chats.
-
-```bash
-npm test            # unit, failure and API tests
-npm run eval        # 300 samples and our harder set, against a TMS that fails at random
-npx tsx evals/fuzz.ts 1500          # random customers; add a seed and "bad-llm" for an LLM that answers wrongly
-npx tsx evals/race.ts               # customers, staff, calls and reminders colliding
-TMS_KEYS=<sandbox key> npx tsx scripts/live-check.ts   # against the real sandbox
-npx tsx evals/live.ts               # 32 conversations written after the agent was finished; can also run on a deployed app
-TMS_KEYS=<sandbox key> npx tsx scripts/load-check.ts   # 15 chats at once on one key
-```
 
 ## Deploy to Vercel
 [`vercel.json`](vercel.json) and [`build-vercel.mjs`](scripts/build-vercel.mjs) build the console and one function. Vercel may run several copies at once, so locks live in the database.
