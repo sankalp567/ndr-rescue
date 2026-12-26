@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, useLive } from './api.ts';
+import { Face, Which } from './bits.tsx';
 import { go, type Me, type Source } from './main.tsx';
 import { Why } from './Why.tsx';
 import { address, ago, clock, clockSec, date, event, LANG, opsReason, REASON, status } from './words.ts';
@@ -7,32 +8,37 @@ import { address, ago, clock, clockSec, date, event, LANG, opsReason, REASON, st
 const VIEWS = { needs: 'Needs a person', staff: 'With staff', waiting: 'Waiting', silent: 'No reply', booked: 'Booked', returned: 'Returned', opted_out: 'Opted out', all: 'All' };
 type View = keyof typeof VIEWS;
 
-export function Chats({ source, setSource, id, me }: { source: Source; setSource: (s: Source) => void; id: string | null; me: Me }) {
-  const [view, setView] = useState<View>('all'), [f, setF] = useState({ q: '', reason: '', brand: '', language: '' }), [page, setPage] = useState(0);
+export function Chats({ source, setSource, pick, id, me }: { source: Source; setSource: (s: Source) => void; pick: (s: Source) => void; id: string | null; me: Me }) {
+  const [view, setView] = useState<View>('all'), [f, setF] = useState({ q: '', reason: '', brand: '', language: '' }), [page, setPage] = useState(0), [more, setMore] = useState(false);
   const query = new URLSearchParams({ source, view, offset: String(page * 50), ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) });
   const { data, error, reload } = useLive<any>(`/conversations?${query}`, 4000);
   const change = (part: Partial<typeof f>) => { setF({ ...f, ...part }); setPage(0); };
   const select = (key: 'reason' | 'brand' | 'language', label: string, options: [string, string][]) =>
     <select aria-label={label} value={f[key]} onChange={(e) => change({ [key]: e.target.value })}><option value="">{label}</option>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;
-  const total = data?.counts[view] ?? 0;
+  const total = data?.counts[view] ?? 0, show = (v: View) => { setView(v); setPage(0); }, narrowed = [f.reason, f.brand, f.language].filter(Boolean).length;
   return <main className={`chats ${id ? 'has-open' : ''}`}>
     <section className="queue" aria-label="Chats">
       <div className="filters">
+        <div className="row"><h1>Chats</h1><Which source={source} pick={pick} /></div>
         <input type="search" aria-label="Search by name, phone or AWB" placeholder="Name, phone or AWB" value={f.q} onChange={(e) => change({ q: e.target.value })} />
-        <div className="selects">{select('reason', 'All reasons', Object.entries(REASON))}{select('brand', 'All brands', (data?.brands ?? []).map((b: string) => [b, b]))}{select('language', 'All languages', Object.entries(LANG))}</div>
-        <div className="views" role="group" aria-label="Show">{(Object.keys(VIEWS) as View[]).map((v) => <button key={v} aria-pressed={view === v} className={v === 'needs' && data?.counts.needs ? 'alert' : ''} onClick={() => { setView(v); setPage(0); }}>{VIEWS[v]} <b>{data?.counts[v] ?? ''}</b></button>)}</div>
+        <div className="pickers">
+          <select aria-label="Show" value={view} onChange={(e) => show(e.target.value as View)}>{(Object.keys(VIEWS) as View[]).map((v) => <option key={v} value={v}>{VIEWS[v]}{data ? ` (${data.counts[v]})` : ''}</option>)}</select>
+          <button aria-expanded={more} aria-controls="narrow" onClick={() => setMore(!more)}>Filter{narrowed ? ` (${narrowed})` : ''}</button>
+        </div>
+        {more && <div className="selects" id="narrow">{select('reason', 'All reasons', Object.entries(REASON))}{select('brand', 'All brands', (data?.brands ?? []).map((b: string) => [b, b]))}{select('language', 'All languages', Object.entries(LANG))}</div>}
+        {data?.counts.needs > 0 && view !== 'needs' && <button className="asking" onClick={() => show('needs')}><span>Needs a person</span><b>{data.counts.needs}</b></button>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <ul>{data?.rows.map((c: any) => { const s = status(c); return <li key={c.id}>
-        <a href={`#/chats/${c.id}`} aria-current={c.id === id ? 'true' : undefined}>
+        <a href={`#/chats/${c.id}`} aria-current={c.id === id ? 'true' : undefined}><Face name={c.customer_name} /><div>
           <span className="row"><strong>{c.customer_name ?? 'Unknown name'}</strong><time dateTime={c.last_at}>{ago(c.last_at ?? c.created_at)}</time></span>
           <span className="row sub"><span>{c.brand}, {REASON[c.reason_code] ?? c.reason_code}</span><span className={`tag ${s.kind}`}>{s.text}</span></span>
           <span className="last">{c.needs_ops ? opsReason(c.ops_reason) : <>{c.last_author === 'customer' ? '' : c.last_author === 'ops' ? 'Staff: ' : 'Agent: '}{c.last_body}</>}</span>
-        </a></li>; })}</ul>
+        </div></a></li>; })}</ul>
       {data && !data.rows.length && <p className="empty">{Object.values(f).some(Boolean) || view !== 'all' ? 'No chats match. Clear a filter to see more.' : source === 'eval' ? 'No test chats yet. Start one on the Proof page.' : 'No customers yet. Failed deliveries appear here as soon as the TMS reports them.'}</p>}
       {total > 50 && <div className="pager"><button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button><span>{page * 50 + 1} to {Math.min(total, page * 50 + 50)} of {total}</span><button disabled={(page + 1) * 50 >= total} onClick={() => setPage(page + 1)}>Next</button></div>}
     </section>
-    {id ? <Chat key={id} id={id} me={me} changed={reload} setSource={setSource} /> : <Waiting counts={data?.counts} show={(v) => { setView(v); setPage(0); }} />}
+    {id ? <Chat key={id} id={id} me={me} changed={reload} setSource={setSource} /> : <Waiting counts={data?.counts} show={show} />}
   </main>;
 }
 
@@ -65,7 +71,7 @@ function Chat({ id, me, changed, setSource }: { id: string; me: Me; changed: () 
     <section className={`chat ${tab === 'chat' ? 'show' : ''}`} aria-label={`Chat with ${c.customer_name}`}>
       <header>
         <button className="link back" onClick={() => go('chats')}>All chats</button>
-        <div><h1>{c.customer_name}</h1><p>{c.brand}, {REASON[c.reason_code]}, {LANG[c.language ?? 'unknown']} <span className={`tag ${s.kind}`}>{s.text}</span></p></div>
+        <Face name={c.customer_name} /><div><h1>{c.customer_name} <span className={`tag ${s.kind}`}>{s.text}</span></h1><p>{c.brand}, {REASON[c.reason_code]}, {LANG[c.language ?? 'unknown']}</p></div>
         <div className="actions">
           {c.needs_ops && !human && <button disabled={busy} onClick={() => act('handled')}>Mark as handled</button>}
           {c.can_call && <button disabled={busy} onClick={() => act('call')}>Call the customer</button>}
@@ -119,7 +125,7 @@ function everything(c: any): { key: string; at: string; text: string; tone?: str
 function Parcel({ c }: { c: any }) {
   const [phone, setPhone] = useState(false), s = c.shipment;
   const rows: [string, React.ReactNode][] = [
-    ['AWB', c.awb], ['Item', c.ndr.items?.map((i: any) => `${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`).join(', ')], ['To collect', `₹${c.ndr.amount}, ${s.payment_mode === 'COD' ? 'cash' : 'online'}`],
+    ['AWB', c.practice ? `${c.awb} (on our own copy of the TMS)` : c.awb], ['Item', c.ndr.items?.map((i: any) => `${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`).join(', ')], ['To collect', `₹${c.ndr.amount}, ${s.payment_mode === 'COD' ? 'cash' : 'online'}`],
     ['Next delivery', s.next_attempt ? `${date(s.next_attempt.date)}, ${s.next_attempt.slot}` : 'None booked'], ['Address', address(s.address)],
     ['Phone', c.phone ? <>{phone ? c.phone : `••••••${c.phone.slice(-4)}`} <button className="link" onClick={() => setPhone(!phone)}>{phone ? 'Hide' : 'Show'}</button></> : 'None'],
     ['Failed attempts', c.ndr.attempt_no], ['Courier note', c.ndr.remark],

@@ -88,3 +88,5 @@ export function status(c: any): { text: string; kind: 'needs' | 'staff' | 'done'
   if (tms === 'RTO_CONFIRMED') return { text: 'Returned', kind: 'quiet' };
   return c.status === 'closed' ? { text: 'Closed', kind: 'quiet' } : { text: 'Waiting', kind: 'quiet' };
 }
+
+export const PRACTICE = 'The TMS sandbox isn’t accepting changes right now, so this runs on our own copy of it. The agent and the rules are the same.';

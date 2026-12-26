@@ -1,6 +1,6 @@
 import { ACTION, address, clockSec, date, dayRef, LANG, payload, understood } from './words.ts';
 
-/** Three sheets for each decision, like a carbon-copy waybill: what was said, what was understood, what was recorded. */
+/** Three steps for each decision: what was said, what was understood, what was recorded. */
 export function Why({ c }: { c: any }) {
   const readings = new Map<number, any>(c.timeline.filter((e: any) => e.kind === 'message_understood').map((e: any) => [e.detail.message_id, e.detail]));
   const prompts = new Map<number, any>(c.llm.filter((l: any) => l.message_id).map((l: any) => [l.message_id, l]));
@@ -20,9 +20,9 @@ export function Why({ c }: { c: any }) {
       <h2>{d.writes.map((w: any) => ACTION[w.action]).join(', then ')}</h2>
       <p className="lead">{clockSec(d.created_at)}. {d.status === 'done' ? 'Confirmed by the TMS.' : d.status === 'open' ? 'Not confirmed by the TMS yet.' : 'The TMS did not accept this.'}</p>
       <Set>
-        {staff ? <div className="sheet white"><h3>Decided by</h3><p>{String(d.detail.by).replace('staff: ', '')}, from the desk</p></div> : <Said messages={upTo.filter((m: any) => m.author === 'customer' || m === upTo.findLast((x: any) => x.author !== 'customer')).slice(-6)} />}
+        {staff ? <div className="sheet"><h3>Decided by</h3><p>{String(d.detail.by).replace('staff: ', '')}, from the desk</p></div> : <Said messages={upTo.filter((m: any) => m.author === 'customer' || m === upTo.findLast((x: any) => x.author !== 'customer')).slice(-6)} />}
         {!staff && <Read messages={customer} readings={readings} prompts={prompts} />}
-        <div className="sheet pink"><h3>TMS recorded</h3>{d.writes.map((w: any, i: number) => <div key={i} className="write">
+        <div className="sheet recorded"><h3>TMS recorded</h3>{d.writes.map((w: any, i: number) => <div key={i} className="write">
           <p><b>{ACTION[w.action]}</b>{payload(w.action, w.payload) && `: ${payload(w.action, w.payload)}`}</p>
           <p>{w.status === 'done' ? `Checked: the shipment now shows ${shows(w)}.` : w.status === 'skipped' ? 'The shipment already showed this, so nothing was sent.' : w.status === 'rejected' ? `Refused: ${w.last_error}.` : `Still trying. Last problem: ${w.last_error ?? 'none'}.`}</p>
           {w.status !== 'skipped' && <p className="fine">Sent {w.attempts} {w.attempts === 1 ? 'time' : 'times'}{w.attempts > 1 ? ', always with the same key' : ''} (key {w.key})</p>}
@@ -33,11 +33,11 @@ export function Why({ c }: { c: any }) {
   })}</div>;
 }
 const Set = ({ children }: { children: React.ReactNode }) => <div className="set">{children}</div>;
-const Said = ({ messages }: { messages: any[] }) => <div className="sheet white"><h3>What was said</h3>{messages.map((m) => <p key={m.id} className={m.author === 'customer' ? 'quote' : 'ours'}><span>{m.author === 'customer' ? 'Customer' : m.author === 'ops' ? 'Staff' : 'Agent'}</span>{m.body}</p>)}</div>;
+const Said = ({ messages }: { messages: any[] }) => <div className="sheet"><h3>What was said</h3>{messages.map((m) => <p key={m.id} className={m.author === 'customer' ? 'quote' : 'ours'}><span>{m.author === 'customer' ? 'Customer' : m.author === 'ops' ? 'Staff' : 'Agent'}</span>{m.body}</p>)}</div>;
 function Read({ messages, readings, prompts }: { messages: any[]; readings: Map<number, any>; prompts: Map<number, any> }) {
   const known = messages.filter((m) => readings.has(m.id));
   if (!known.length) return null;
-  return <div className="sheet yellow"><h3>What the agent understood</h3>{known.map((m) => {
+  return <div className="sheet read-by"><h3>What the agent understood</h3>{known.map((m) => {
     const r = readings.get(m.id), l = prompts.get(m.id), when = [dayRef(r.day), r.slot].filter(Boolean).join(', ');
     return <div key={m.id} className="read"><p>Customer {understood(r)}{when && `: ${when}`}{r.language && ` (${LANG[r.language]})`}</p>
       {r.by === 'keypad' ? <p className="fine">Pressed on the call. Nothing went to the LLM.</p> : l ? <details><summary>What the LLM saw</summary><pre>{l.prompt}</pre></details> : <p className="fine">{r.has_address ? 'Read by our own rules. Addresses never go to the LLM.' : 'Read by our own rules. Nothing went to the LLM.'}</p>}</div>;
