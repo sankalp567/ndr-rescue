@@ -22,10 +22,12 @@ function App() {
   useEffect(() => {
     const out = () => setMe(null), move = () => setAt(route());
     addEventListener('signed-out', out); addEventListener('hashchange', move);
-    api<Me>('/me').then(setMe, () => setMe(null));
+    api<Me>('/me').then(setMe, () => setMe((m) => m ?? null)); // they may have signed in while this was on its way
     return () => { removeEventListener('signed-out', out); removeEventListener('hashchange', move); };
   }, []);
-  if (me === undefined) return null;
+  useEffect(() => { if (me !== undefined) localStorage.setItem('been', me ? 'in' : 'out'); }, [me]);
+  // A sleeping server can take seconds to answer. New visitors get the front page at once, never a blank one.
+  if (me === undefined && localStorage.getItem('been') === 'in') return <main className="opening" role="status"><Mark /><p>Opening the console</p></main>;
   if (!me) return <SignIn done={setMe} />;
   const leave = () => api('/logout', {}).finally(() => setMe(null)), from: Source = me.guest ? 'eval' : source; // the server gives visitors demo chats only
   const pick = (to: Source) => { setSource(to); if (at.id) go('chats'); };
@@ -57,7 +59,7 @@ function SignIn({ done }: { done: (m: Me) => void }) {
         <p className="saved"><Icon name="check" size={18} />Booked in the TMS, exactly once</p>
       </div></div></section>
     <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void enter('/login', { name: f.get('name'), password: f.get('password') }); }}>
-    <div className="open"><h2>See it work</h2><p>Be the customer, watch the agent fix a failed delivery, then step in as staff.</p><button type="button" className="go" disabled={busy} onClick={() => enter('/guest', {})}>Try the demo</button><p className="fine">No password needed.</p></div>
+    <div className="open"><h2>See it work</h2><p>Be the customer, watch the agent fix a failed delivery, then step in as staff.</p><button type="button" className="go" disabled={busy} onClick={() => enter('/guest', {})}>{busy ? 'Opening' : 'Try the demo'}</button><p className="fine">No password needed.</p></div>
     <div><h2>Staff sign in</h2><p>Customers’ chats and numbers, and changes to brand settings.</p></div>
     <label>Your name<input name="name" autoComplete="name" required maxLength={40} /></label>
     <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
