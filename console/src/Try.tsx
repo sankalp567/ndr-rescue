@@ -23,6 +23,7 @@ export function Try({ me }: { me: Me }) {
     setBusy(false);
   };
   const type = (text: string) => { phone.current?.contentWindow?.postMessage({ say: text }, location.origin); setTimeout(reload, 900); };
+  const staff = async (what: 'remind' | 'call') => { try { await api(`/conversations/${id}/${what}`, {}); await reload(); } catch (x) { setError((x as Error).message); } };
   const lose = async () => { try { await api(`/conversations/${id}/lose-next`, {}); setArmed(true); } catch (x) { setError((x as Error).message); } };
   const lost = c?.timeline.find((e: any) => e.kind === 'tms_write_retry' && /on purpose/.test(e.detail.error)), ideas = [...(IDEAS[c?.reason_code ?? reason] ?? []), ...ALWAYS];
   return <main className="page try">
@@ -32,6 +33,7 @@ export function Try({ me }: { me: Me }) {
     <div className="behind">
       <header className="intro"><h1>Be the customer. Watch the desk.</h1>
         <p className="lead">A parcel couldn’t be delivered. Reply on the phone in English, Hindi, Hinglish or Tamil, and see what the agent understands and what reaches the TMS.</p></header>
+      {me.guest && <p className="fine">Other visitors can read demo chats, so don’t type real names, numbers or addresses.</p>}
       {c?.practice && !gone && <p className="notice calm">{PRACTICE}</p>}
       <form className="do setup" id="setup" onSubmit={start}>
         <label>Why it failed<select value={reason} onChange={(e) => setReason(e.target.value)}>{Object.entries(REASON).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
@@ -41,10 +43,11 @@ export function Try({ me }: { me: Me }) {
       </form>
       {c && !gone ? <>
         <section className="ideas" aria-label="Things to say"><h2>Say something, or pick one</h2><div>{ideas.map(([what, text]) => <button key={what} title={text} onClick={() => type(text)} disabled={c.status === 'opted_out'}>{what}</button>)}</div>
-          <p className="break">{lost ? <><b>The TMS saved “{(ACTION[lost.detail.action] ?? '').toLowerCase()}”, but we threw its answer away.</b> The agent asked again with the same key, so the TMS did it only once.</> : armed ? <><b>Ready.</b> The next change will reach the TMS, but its answer will be thrown away. Now confirm something.</> : <><button onClick={lose} disabled={c.status !== 'active' && c.status !== 'resolved'}>Break the TMS</button> Lose its next answer, and see if the agent books twice.</>}</p></section>
+          <p className="break">{lost ? <><b>The TMS saved “{(ACTION[lost.detail.action] ?? '').toLowerCase()}”, but we threw its answer away.</b> The agent asked again with the same key, so the TMS did it only once.</> : armed ? <><b>Ready.</b> The next change will reach the TMS, but its answer will be thrown away. Now confirm something.</> : <><button onClick={lose} disabled={c.status !== 'active' && c.status !== 'resolved'}>Break the TMS</button> Lose its next answer, and see if the agent books twice.</>}</p>
+          {(c.can_remind || c.can_call) && <p className="quiet">{c.can_remind ? <><button onClick={() => staff('remind')}>Say nothing</button> Skip 30 minutes ahead to the one reminder.</> : <><button onClick={() => staff('call')}>Still say nothing</button> The phone rings with a voice call. Turn your sound on.</>}</p>}</section>
         <dl className="now" aria-label="The parcel in the TMS">{([['In the TMS', { NDR: 'Failed delivery', REATTEMPT_SCHEDULED: 'Delivery booked', RTO_CONFIRMED: 'Going back to seller' }[c.shipment.status as string] ?? c.shipment.status], ['Next delivery', c.shipment.next_attempt ? `${date(c.shipment.next_attempt.date)}, ${c.shipment.next_attempt.slot}` : 'None'], ['Payment', c.shipment.payment_mode === 'COD' ? 'Cash' : 'Online'], ['Address', address(c.shipment.address)]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd key={v}>{v}</dd></div>)}</dl>
         <Why c={c} />
-        {!me.guest && <button className="link" onClick={() => go('chats', c.id)}>Open this chat as staff</button>}
+        <button className="link" onClick={() => go('chats', c.id)}>Open this chat as staff</button>
       </> : <div className="blank"><h2>Every change leaves a trail you can check</h2><div className="set"><div className="sheet"><h3>What was said</h3><p>The customer’s own words, and our question before anything is changed.</p></div><div className="sheet read-by"><h3>What the agent understood</h3><p>The day, slot or address it read, and exactly what the LLM was shown.</p></div><div className="sheet recorded"><h3>What the TMS recorded</h3><p>Each attempt, its key, and whether the parcel really changed.</p></div></div><p className="lead">They fill in here as you chat. Then break the TMS and see what happens.</p></div>}
     </div>
   </main>;

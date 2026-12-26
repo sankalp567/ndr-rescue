@@ -56,6 +56,7 @@ create table if not exists guest_uses (id bigserial primary key, who text not nu
 create table if not exists opt_outs (
   scope text primary key, conversation_id text, at timestamptz not null default now());
 alter table conversations add column if not exists assignee text;
+alter table conversations add column if not exists demo text; -- the visitor who started it in the open demo
 alter table ndrs add column if not exists contacted boolean not null default false;
 alter table llm_calls add column if not exists message_id bigint;
 create table if not exists calls (

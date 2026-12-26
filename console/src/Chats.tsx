@@ -19,7 +19,7 @@ export function Chats({ source, setSource, pick, id, me }: { source: Source; set
   return <main className={`chats ${id ? 'has-open' : ''}`}>
     <section className="queue" aria-label="Chats">
       <div className="filters">
-        <div className="row"><h1>Chats</h1><Which source={source} pick={pick} /></div>
+        <div className="row"><h1>{me.guest ? 'Demo chats' : 'Chats'}</h1>{!me.guest && <Which source={source} pick={pick} />}</div>
         <input type="search" aria-label="Search by name, phone or AWB" placeholder="Name, phone or AWB" value={f.q} onChange={(e) => change({ q: e.target.value })} />
         <div className="pickers">
           <select aria-label="Show" value={view} onChange={(e) => show(e.target.value as View)}>{(Object.keys(VIEWS) as View[]).map((v) => <option key={v} value={v}>{VIEWS[v]}{data ? ` (${data.counts[v]})` : ''}</option>)}</select>
@@ -35,7 +35,7 @@ export function Chats({ source, setSource, pick, id, me }: { source: Source; set
           <span className="row sub"><span>{c.brand}, {REASON[c.reason_code] ?? c.reason_code}</span><span className={`tag ${s.kind}`}>{s.text}</span></span>
           <span className="last">{c.needs_ops ? opsReason(c.ops_reason) : <>{c.last_author === 'customer' ? '' : c.last_author === 'ops' ? 'Staff: ' : 'Agent: '}{c.last_body}</>}</span>
         </div></a></li>; })}</ul>
-      {data && !data.rows.length && <p className="empty">{Object.values(f).some(Boolean) || view !== 'all' ? 'No chats match. Clear a filter to see more.' : source === 'eval' ? 'No test chats yet. Start one on the Proof page.' : 'No customers yet. Failed deliveries appear here as soon as the TMS reports them.'}</p>}
+      {data && !data.rows.length && <p className="empty">{Object.values(f).some(Boolean) || view !== 'all' ? 'No chats match. Clear a filter to see more.' : source === 'eval' ? 'No test chats yet. Start one under Try it.' : 'No customers yet. Failed deliveries appear here as soon as the TMS reports them.'}</p>}
       {total > 50 && <div className="pager"><button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button><span>{page * 50 + 1} to {Math.min(total, page * 50 + 50)} of {total}</span><button disabled={(page + 1) * 50 >= total} onClick={() => setPage(page + 1)}>Next</button></div>}
     </section>
     {id ? <Chat key={id} id={id} me={me} changed={reload} setSource={setSource} /> : <Waiting counts={data?.counts} show={show} />}
@@ -72,17 +72,17 @@ function Chat({ id, me, changed, setSource }: { id: string; me: Me; changed: () 
       <header>
         <button className="link back" onClick={() => go('chats')}>All chats</button>
         <Face name={c.customer_name} /><div><h1>{c.customer_name} <span className={`tag ${s.kind}`}>{s.text}</span></h1><p>{c.brand}, {REASON[c.reason_code]}, {LANG[c.language ?? 'unknown']}</p></div>
-        <div className="actions">
+        {c.mine && <div className="actions">
           {c.needs_ops && !human && <button disabled={busy} onClick={() => act('handled')}>Mark as handled</button>}
           {c.can_call && <button disabled={busy} onClick={() => act('call')}>Call the customer</button>}
           {c.can_remind && !c.needs_ops && <button disabled={busy} onClick={() => act('remind')}>Send the reminder</button>}
           {!out && (human ? <button className="primary" disabled={busy} onClick={() => act('handback')}>Hand back to agent</button> : <button className="primary" disabled={busy} onClick={() => act('takeover')}>Take over</button>)}
-        </div>
+        </div>}
       </header>
-      {c.needs_ops && !human && <p className={c.ops_reason === 'no_reply' ? 'notice calm' : 'notice'}>{opsReason(c.ops_reason)}. Take over to reply yourself.</p>}
+      {c.needs_ops && !human && <p className={c.ops_reason === 'no_reply' ? 'notice calm' : 'notice'}>{opsReason(c.ops_reason)}.{c.mine && ' Take over to reply yourself.'}</p>}
       {(problem || error) && <p className="error" role="alert">{problem || error}</p>}
       <div className="messages" tabIndex={0} aria-label="Messages" aria-live="polite">{c.messages.map((m: any) => <div key={m.id} className={`msg ${m.author}`}><p>{m.body}</p><time dateTime={m.created_at}>{m.author === 'ops' ? 'Staff, ' : m.author === 'agent' ? 'Agent, ' : ''}{clock(m.created_at)}</time></div>)}<div ref={end} /></div>
-      {out ? <p className="foot">This customer opted out. Nobody can message them again.</p> : human ? <Composer days={me.days} act={act} busy={busy} /> : <p className="foot">The agent is answering this chat. {c.channel === 'eval' && <a href={`/c/${id}`} target="_blank" rel="noreferrer">Write as the customer</a>}</p>}
+      {out ? <p className="foot">This customer opted out. Nobody can message them again.</p> : !c.mine ? <p className="foot">Another visitor started this chat, so you can only read it. <a href="#/try">Start your own</a> to step in.</p> : human ? <Composer days={me.days} act={act} busy={busy} /> : <p className="foot">The agent is answering this chat. {c.channel === 'eval' && <a href={`/c/${id}`} target="_blank" rel="noreferrer">Write as the customer</a>}</p>}
     </section>
     <aside aria-label="Details">
       <div className="tabs" role="tablist">

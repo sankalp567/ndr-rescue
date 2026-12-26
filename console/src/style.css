@@ -254,6 +254,8 @@ legend { font-weight: 650; padding: 0 0 8px; }
 .ideas > div button { border-radius: 19px; padding: 5px 15px; }
 .break { margin-top: 16px; }
 .break button { border-color: var(--red); color: var(--red); margin-right: 8px; }
+.quiet { margin-top: 10px; }
+.quiet button { margin-right: 8px; }
 .now { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); gap: 4px 30px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--round); padding: 16px 20px; }
 .now dd { font-weight: 650; }
 .phone .bar { background: var(--pine); color: #fff; display: flex; align-items: center; gap: 12px; padding: 10px 16px; line-height: 1.3; }

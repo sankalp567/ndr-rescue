@@ -15,7 +15,7 @@ export interface LabRun { awb: string; practice: boolean; conversation_id?: stri
  * Breaks real calls to the TMS on purpose. The write really reaches it; only our copy of the answer is thrown away.
  * `naive` shows the usual mistake: trying again with a new key.
  */
-export async function runLab(db: Db, tenants: Tenants, key: string, fault: Fault, naive: boolean): Promise<LabRun> {
+export async function runLab(db: Db, tenants: Tenants, key: string, fault: Fault, naive: boolean, demo?: string): Promise<LabRun> {
   const { tenantId, client: real, ndr } = await tenants.testParcel(key, { reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en', customer_name: 'Failure Lab' });
   const started = Date.now(), calls: LabCall[] = [];
   let left = fault === 'lost_twice' ? 2 : 1;
@@ -38,7 +38,7 @@ export async function runLab(db: Db, tenants: Tenants, key: string, fault: Fault
     for (let i = 0, ok = false; !ok && i < 5; i++) ok = (await client.write(ndr.awb, 'reattempt', { date, slot: 'evening' }, randomUUID(), Date.now() + 40_000)).kind === 'ok';
   } else {
     const engine = new Engine(db, { client: async () => client });
-    const { id } = await engine.start({ tenantId, ndr, channel: 'eval' });
+    const { id } = await engine.start({ tenantId, ndr, channel: 'eval', demo });
     run.conversation_id = id;
     const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' });
     for (const text of [`${day} evening please`, 'Yes, correct']) {

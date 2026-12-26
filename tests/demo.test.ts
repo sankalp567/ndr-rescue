@@ -23,23 +23,57 @@ afterAll(async () => { await app.close(); await tms.close(); await db.close(); }
 const call = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object, cookie = guest) => { const r = await app.inject({ method, url: `/api/ops${url}`, headers: { cookie }, payload }); return { code: r.statusCode, body: r.json() }; };
 const demo = async () => (await call('POST', '/demo', { reason: 'ADDRESS_ISSUE', language: 'en' })).body.id as string;
 
-test('a visitor can run the demo but nothing that belongs to staff', async () => {
+/** A chat of each kind a visitor must never see: a real customer's, a staff test and one from the contest's test hooks. */
+async function hidden() {
+  const { id: tenantId } = await new Tenants(db, () => null as any).register('k', 'main'), ndr = () => tms.addNdr({ reason_code: 'ADDRESS_ISSUE', language: 'en', brand: 'Secret' }) as any;
+  const customer = (await engine.start({ tenantId, ndr: ndr(), channel: 'chat' })).id, own = (await call('POST', '/demo', { reason: 'ADDRESS_ISSUE', language: 'en' }, staff)).body.id;
+  const hook = (await app.inject({ method: 'POST', url: '/api/eval/conversations', payload: { awb: ndr().awb, tms_api_key: 'k' } })).json().conversation_id;
+  return [customer, own, hook] as string[];
+}
+const STEPS = ['takeover', 'handback', 'handled', 'remind', 'call', 'reply', 'action', 'lose-next'];
+
+test('a visitor works a demo chat as staff would', async () => {
   const id = await demo();
   expect((await call('GET', '/me')).body).toMatchObject({ name: 'Guest', guest: true });
-  expect((await call('GET', `/conversations/${id}`)).body).toMatchObject({ channel: 'eval', practice: false });
+  expect((await call('GET', `/conversations/${id}`)).body).toMatchObject({ channel: 'eval', practice: false, mine: true, can_remind: true });
+  expect((await call('POST', `/conversations/${id}/remind`, {})).code).toBe(200);
+  expect((await call('GET', `/conversations/${id}`)).body.can_call).toBe(true);
+  expect((await call('POST', `/conversations/${id}/call`, {})).code).toBe(200);
+  expect((await call('POST', `/conversations/${id}/takeover`, {})).code).toBe(200);
+  expect((await call('POST', `/conversations/${id}/reply`, { text: 'Take 10% off' })).code).toBe(422);
+  expect((await call('POST', `/conversations/${id}/reply`, { text: 'Hello, how can I help?' })).code).toBe(200);
+  expect((await call('POST', `/conversations/${id}/action`, { action: 'reattempt', date: validDays(new Date()).at(-1), slot: 'evening' })).body.status).toBe('done');
   expect((await call('GET', '/report')).code).toBe(200);
-  for (const [m, url] of [['GET', '/conversations'], ['GET', '/metrics'], ['GET', '/brands'], ['PUT', '/brands/Plum'], ['GET', '/play'], ['POST', '/play'], ...['takeover', 'handback', 'handled', 'remind', 'call', 'reply', 'action'].map((x) => ['POST', `/conversations/${id}/${x}`])] as ['GET' | 'POST' | 'PUT', string][])
-    expect([url, (await call(m, url, m === 'GET' ? undefined : {})).code]).toEqual([url, 403]);
 });
-test('a visitor cannot open a customer’s chat, even with its address', async () => {
-  const { id: tenantId } = await new Tenants(db, () => null as any).register('k', 'main');
-  const { id } = await engine.start({ tenantId, ndr: tms.addNdr({ reason_code: 'ADDRESS_ISSUE', language: 'en' }) as any, channel: 'chat' });
-  expect((await call('GET', `/conversations/${id}`)).code).toBe(404);
-  expect((await call('GET', `/conversations/${id}`, undefined, staff)).code).toBe(200);
+test('a visitor sees demo chats only, in the list, the numbers and by address', async () => {
+  await demo();
+  const secret = await hidden();
+  for (const source of ['chat', 'eval']) {
+    const list = (await call('GET', `/conversations?source=${source}`)).body, ids = list.rows.map((r: any) => r.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.filter((x: string) => secret.includes(x))).toEqual([]);
+    expect(list.brands).not.toContain('Secret');
+    expect((await call('GET', `/metrics?source=${source}`)).body.total.contacted).toBe(list.counts.all);
+  }
+  for (const id of secret) {
+    expect((await call('GET', `/conversations/${id}`)).code).toBe(404);
+    for (const x of STEPS) expect([x, (await call('POST', `/conversations/${id}/${x}`, {})).code]).toEqual([x, 403]);
+    expect((await call('GET', `/conversations/${id}`, undefined, staff)).code).toBe(200);
+  }
+});
+test('a visitor can read but not touch another visitor’s chat, brand settings or the sample player', async () => {
+  const id = await demo(), other = String((await app.inject({ method: 'POST', url: '/api/ops/guest', payload: {} })).headers['set-cookie']).split(';')[0]!;
+  expect((await call('GET', `/conversations/${id}`, undefined, other)).body).toMatchObject({ id, mine: false });
+  for (const x of STEPS) expect([x, (await call('POST', `/conversations/${id}/${x}`, {}, other)).code]).toEqual([x, 403]);
+  const write = (path: string, payload: object, cookie?: string) => app.inject({ method: 'POST', url: `/api/chat/${id}${path}`, payload, headers: cookie ? { cookie } : {} }).then((r) => r.statusCode);
+  for (const cookie of [other, undefined]) expect([await write('', { text: 'yes' }, cookie), await write('/call', { action: 'hangup' }, cookie)]).toEqual([403, 403]);
+  expect([await write('', { text: 'hello' }, guest), await write('', { text: 'hello' }, staff)]).toEqual([200, 200]);
+  expect((await call('GET', '/brands')).code).toBe(200);
+  for (const [m, url] of [['PUT', '/brands/Plum'], ['GET', '/play'], ['POST', '/play']] as const) expect([url, (await call(m, url, m === 'GET' ? undefined : {})).code]).toEqual([url, 403]);
 });
 test('a visitor cannot turn their pass into a staff one', async () => {
   const [body, mac] = guest.replace('ops=', '').split('.'), s = JSON.parse(Buffer.from(body!, 'base64url').toString());
-  const forged = Buffer.from(JSON.stringify({ ...s, guest: false })).toString('base64url');
+  const forged = Buffer.from(JSON.stringify({ ...s, guest: undefined })).toString('base64url');
   expect((await call('GET', '/metrics', undefined, `ops=${forged}.${mac}`)).code).toBe(401);
 });
 test('when the sandbox refuses changes, demos move to our copy of the TMS and say so', async () => {

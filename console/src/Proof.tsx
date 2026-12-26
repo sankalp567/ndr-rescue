@@ -9,9 +9,9 @@ type Fault = keyof typeof FAULT;
 export function Proof({ me, openChat }: { me: Me; openChat: (id: string) => void }) {
   return <main className="page proof"><h1>Break it and see</h1>
     <p className="lead">These tests make real calls to the TMS, then check what it recorded.</p>
-    <Lab openChat={me.guest ? null : openChat} />{!me.guest && <Play />}<Report /></main>;
+    <Lab openChat={openChat} />{!me.guest && <Play />}<Report /></main>;
 }
-function Lab({ openChat }: { openChat: ((id: string) => void) | null }) {
+function Lab({ openChat }: { openChat: (id: string) => void }) {
   const [fault, setFault] = useState<Fault>('lost'), [runs, setRuns] = useState<{ ours?: any; naive?: any }>({}), [busy, setBusy] = useState(''), [error, setError] = useState('');
   const run = async () => {
     setError(''); setRuns({});
@@ -27,7 +27,7 @@ function Lab({ openChat }: { openChat: ((id: string) => void) | null }) {
       <p className={`verdict ${r.bookings === 1 ? 'good' : 'bad'}`}>{r.bookings === 1 ? '✓ 1 booking' : `✕ ${r.bookings} bookings`}</p>
       <table><thead><tr><th scope="col">Try</th><th scope="col">Key</th><th scope="col">What the TMS did</th><th scope="col">What we saw</th></tr></thead><tbody>{r.calls.map((c: any, i: number) => <tr key={i}><td>{i + 1}</td><td>{c.key}</td><td>{c.tms}</td><td>{c.we_saw}</td></tr>)}</tbody></table>
       <h4>TMS record for {r.awb}</h4><ol className="timeline">{r.timeline.map((e: any, i: number) => <li key={i}><time>{clockSec(e.at)}</time><span>{e.event.replaceAll('_', ' ').toLowerCase()}, {e.detail}</span></li>)}</ol>
-      {r.conversation_id && openChat && <button onClick={() => openChat(r.conversation_id)}>Open this chat</button>}</>}</article>; })}</div>
+      {r.conversation_id && <button onClick={() => openChat(r.conversation_id)}>Open this chat</button>}</>}</article>; })}</div>
   </section>;
 }
 function Play() {

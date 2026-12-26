@@ -6,6 +6,7 @@ import type { Intake } from './intake.ts';
 import { redact } from './agent/mask.ts';
 import { chatRoutes } from './routes/chat.ts';
 import { opsRoutes } from './routes/ops.ts';
+import { sessions } from './session.ts';
 import { background } from './background.ts';
 import { evalRoutes } from './routes/eval.ts';
 import type { Tenants } from './tenants.ts';
@@ -24,10 +25,11 @@ export function buildApp(o: { db: Db; engine: Engine; tenants: Tenants; intake?:
     return reply.code(500).send({ error: 'internal error' });
   });
   app.get('/healthz', async () => { await o.db.q('select 1'); return { ok: true, llm: config.llmEnabled }; });
-  chatRoutes(app, o.db, o.engine);
-  if (o.evalHooks ?? config.evalHooks) evalRoutes(app, o.engine, o.tenants);
   const opsPassword = o.opsPassword ?? config.opsPassword;
-  if (opsPassword) opsRoutes(app, { db: o.db, engine: o.engine, tenants: o.tenants, password: opsPassword, mainKey: o.mainKey ?? config.tmsApiKey });
+  const session = sessions(opsPassword ?? '');
+  chatRoutes(app, o.db, o.engine, session);
+  if (o.evalHooks ?? config.evalHooks) evalRoutes(app, o.engine, o.tenants);
+  if (opsPassword) opsRoutes(app, { db: o.db, engine: o.engine, tenants: o.tenants, sessions: session, password: opsPassword, mainKey: o.mainKey ?? config.tmsApiKey });
   if (o.intake) app.post('/webhooks/tms', async (req) => {
     background(o.intake!.webhook(req.body).catch((e) => logError('webhook', e))); // answer at once; the sweep covers failures
     return { ok: true };

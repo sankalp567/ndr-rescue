@@ -22,6 +22,8 @@ export interface Conversation {
   id: string; tenant_id: string; ndr_id: string; awb: string; channel: Channel; brand: string; reason_code: string; language: Lang | null;
   status: 'active' | 'resolved' | 'closed' | 'opted_out' | 'human'; outcome: string | null; needs_ops: boolean; state: State; shipment: Shipment & { ndr: Ndr; tone?: Tone };
   phone: string | null; customer_name: string | null; last_inbound_at: Date | null; last_outbound_at: Date | null; reminded_at: Date | null; resolved_at: Date | null; assignee: string | null;
+  /** The visitor who started it in the open demo. */
+  demo?: string | null;
 }
 const DONE: Partial<Record<string, Key>> = { address: 'done_address', prepaid: 'done_prepaid', reattempt: 'done_reattempt', rto: 'done_rto', opt_out: 'opted_out' };
 const OUTCOME: Record<string, string> = { address: 'address_update', prepaid: 'prepaid', reattempt: 'reattempt', rto: 'rto', opt_out: 'opt_out' };
@@ -77,7 +79,7 @@ export class Engine {
   hasTalked = async (tenantId: string, awb: string) => (await this.db.q(`select 1 from conversations where tenant_id = $1 and awb = $2 limit 1`, [tenantId, awb])).length > 0;
 
   /** Opens a conversation for a failed delivery. Returns no messages if the customer has opted out. */
-  async start(o: { tenantId: string; ndr: Ndr; channel: Channel; shipment?: Shipment; once?: boolean }): Promise<{ id: string; messages: string[] }> {
+  async start(o: { tenantId: string; ndr: Ndr; channel: Channel; shipment?: Shipment; once?: boolean; demo?: string }): Promise<{ id: string; messages: string[] }> {
     const { ndr } = o;
     const pref = LANGS.find((l) => l === ndr.customer?.preferred_language) ?? null;
     const brand = await this.brand(ndr.brand);
@@ -100,8 +102,8 @@ export class Engine {
     await this.db.tx(async (t) => {
       // Claimed in the same transaction as the chat, so two copies of the app during a deploy can't both message, and a crash can't skip anyone.
       if (o.once && !(await t.q(`update ndrs set contacted = true where tenant_id = $1 and ndr_id = $2 and not contacted returning id`, [o.tenantId, ndr.ndr_id])).length) throw new AlreadyContacted();
-      await t.q(`insert into conversations (id, tenant_id, ndr_id, awb, channel, brand, reason_code, language, status, state, shipment, phone, customer_name) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [c.id, c.tenant_id, c.ndr_id, c.awb, c.channel, c.brand, c.reason_code, c.language, c.status, JSON.stringify(c.state), JSON.stringify(c.shipment), c.phone, c.customer_name]);
+      await t.q(`insert into conversations (id, tenant_id, ndr_id, awb, channel, brand, reason_code, language, status, state, shipment, phone, customer_name, demo) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [c.id, c.tenant_id, c.ndr_id, c.awb, c.channel, c.brand, c.reason_code, c.language, c.status, JSON.stringify(c.state), JSON.stringify(c.shipment), c.phone, c.customer_name, o.demo ?? null]);
       if (!silent) await this.send(t, c, text);
       await logEvent(t, { tenantId: c.tenant_id, awb: c.awb, conversationId: c.id, kind: silent ? 'not_contacted_opted_out' : 'customer_contacted', detail: { reason: c.reason_code, language: c.language } });
     });
