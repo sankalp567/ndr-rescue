@@ -39,8 +39,7 @@
 | Writing replies | No | Approved wording can't promise a refund |
 | Writing to the TMS | No | It must happen exactly once |
 
-## How AI was used to build it
-The code, tests and documents were written with Claude Code, directed and approved step by step by the project owner. AI output was checked by:
+## How it was checked
 - 300 supplied chats and 335 harder ones, scored on the final TMS record rather than the wording
 - tests that lose TMS responses, crash mid-write and send two "yes" messages at once
 - thousands of random conversations, including with an LLM that answers wrongly on purpose

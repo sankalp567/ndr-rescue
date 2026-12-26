@@ -1,14 +1,12 @@
 # NDR Rescue core (day 1 and 2) implementation plan
 
-> **For agentic workers:** execute inline with superpowers:executing-plans. Steps use checkbox syntax.
-
 **Goal:** a tested backend that runs NDR conversations in four languages and writes outcomes to the TMS exactly once.
 
 **Architecture:** one Node service. A reader (rules, plus an LLM on masked text) produces a `Reading`; a pure policy turns it into replies and writes; a durable queue performs the writes.
 
 **Tech stack:** TypeScript, Fastify, Postgres (`pg`; PGlite for local work and tests), Zod, `@anthropic-ai/sdk`, Vitest.
 
-**Spec:** `docs/superpowers/specs/2026-12-21-ndr-rescue-design.md`. The ops console and the four edge items get their own plan.
+**Spec:** `docs/design.md`. The ops console and the four edge items get their own plan.
 
 ## Global constraints
 

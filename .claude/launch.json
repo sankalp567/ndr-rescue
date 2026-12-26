@@ -1,6 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "ndr-rescue", "runtimeExecutable": "/opt/homebrew/bin/node", "runtimeArgs": ["--env-file=.env", "--import", "tsx", "src/server.ts"], "port": 3100 }
-  ]
-}
